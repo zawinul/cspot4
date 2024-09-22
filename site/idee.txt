@@ -26,7 +26,9 @@ nuova distribuzione dati
 
 
 avvio:
+- leggo da cloud
+- leggo i contenuti playlists da DB
+(time...)
 - leggo le playlist correnti da spotify
 - integro con dati da cloud
 - salvo i dati merged su cloud
-- NON aggiorno i contenuti playlist fino a quando non serve

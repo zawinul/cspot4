@@ -23,7 +23,6 @@ var asset = (function(){
 	}
 
 	window.assetData = data;
-	window.assetRep = readOnlyCache;
 
 	var eventListener = {};
 	
@@ -79,6 +78,7 @@ var asset = (function(){
 		setSelectedPlayLists: function(v) {
 			data.selectedPlayLists = clone(v);
 			delete readOnlyCache.selectedPlayLists;
+			trigger('db-data-changed');
 		},
 		getStatus: function()  {
 			return readOnlyCopy('status');
@@ -99,10 +99,10 @@ var asset = (function(){
 				trigger('track-changed');			
 			
 		},
-		get curItem() {
+		getCurItem: function() {
 			return readOnlyCopy('curItem');
 		},
-		get _debug_data() {
+		get_debug_data: function() {
 			return data;
 		},
 		on: function(event, listener) {
@@ -130,20 +130,45 @@ var asset = (function(){
 	}
 })();
 
-let clouddata = {};
-function cloudsend() {
-	cloud.write(spotlib.profile.id, clouddata);
+
+
+function sendToDB(data) {
+	sendToDB.data = data;
+	function send() {
+		msg('update DB');
+		db2.set(spotlib.profile.id, sendToDB.data);
+	}
+	if (!sendToDB.debouncedSend)
+		sendToDB.debouncedSend = _.debounce(send, 5000);
+
+	sendToDB.debouncedSend();
 }
-debouncedCloudSend = _.debounce(cloudsend, 3000);
+
+function sendToCloud(data) {
+	sendToCloud.data = data;
+	function send() {
+		msg('update Cloud');
+		cloud.write(spotlib.profile.id, sendToCloud.data);
+	}
+	if (!sendToCloud.debouncedSend)
+		sendToCloud.debouncedSend = _.debounce(send, 5000);
+
+	sendToCloud.debouncedSend();
+}
+
+
+
 
 var lastdbdata = {}, lastclouddata = {};
+
 asset.on('db-data-changed', function(value) {
+	let lastSave = new Date().getTime();
 	//debugger;
 	let pl = clone(asset.getPlaylists());
 	let pt = asset.getPlaylistsTracks();
-	let spl =  clone(asset.selectedPlayLists);
+	let spl =  clone(asset.getSelectedPlayLists());
 	let blacklist = asset.getBlacklist();
-	let scaletta = clone(asset.scaletta); 
+	let scaletta = clone(asset.getScaletta()); 
 
 	let dbdata = {
 		playlists: pl,
@@ -153,9 +178,9 @@ asset.on('db-data-changed', function(value) {
 		scaletta 
 	};
 	if (!_.isEqual(dbdata, lastdbdata)) {
-		lastdbdata = dbdata;
-		db2.set(dbdata);
-		console.log('db-data-changed, db2 written');
+		lastdbdata = clone(dbdata);
+		dbdata.lastSave = lastSave;
+		sendToDB(dbdata);
 	}
 
 	clouddata = {
@@ -165,53 +190,35 @@ asset.on('db-data-changed', function(value) {
 		scaletta
 	};
 	if (!_.isEqual(clouddata, lastclouddata)) {
-		lastclouddata = clouddata;
-		debouncedCloudSend();
-		console.log('db-data-changed, cloud written');
+		lastclouddata = clone(clouddata);
+		clouddata.lastSave = lastSave;
+		sendToCloud(clouddata);
 	}
 });
 
 
-async function updatePlaylistFromSpotify(pl, shadow) {
-	try {
-		msg('upd '+pl.name);
-		var id = pl.id;
-		var arr = await spotlib.getPlaylistTracks(pl);
-		arr = arr.filter(x=> x && x.track);
-		arr = arr.map(x=>x.track).map(x=>({
-			id: x.id,
-			name:x.name,
-			uri:x.uri,
-			artist:x.artists.map(a=>a.name).join(','),
-			album:x.album.name
-		}));
-			
+async function updateAssetFromSpotify() {
+	var spotifyPlayLists = await spotlib.getPlaylists();
+	let playlists = asset.getPlaylists();
+	let tracks = asset.getPlaylistsTracks() || {};
 
-		shadow.playlists[id] = {
-			name:pl.name,
-			id:pl.id,
-			owner: { id:pl.owner.id},
-			uri:pl.uri,
-			href: pl.href,
-			collaborative:pl.collaborative,
-			snapshot_id:pl.snapshot_id
+	let changed = false;
+	let idmap = {};
 
-		};
-		shadow.playlistsTracks[id] = arr;
-	}catch(e) {
-		debugger;
-		console.log(e);
-	}
-}
+	async function update(sList) {
+		let id = sList.id;
+		idmap[id] = true;
+		let oldsnapId = 0;
+		if (playlists[id])
+			oldsnapId = playlists[id].snapshot_id;
 
-async function updatePlaylistCache(playlists) {
-
-	for (var sList of playlists) {
-		oldsnap = await db2.getPlaylistCurrSnapshot(sList.id);
-		if (oldsnap && oldsnap.snapshot_id==sList.snapshot_id) {
+		if (tracks[id] && (oldsnapId==sList.snapshot_id)) {
 			console.log('playlist '+sList.name+' is up to date');
-			continue;
+			return;
 		}
+		msg('update '+sList.name);
+		playlists[id] = sList;
+
 		var arr = await spotlib.getPlaylistTracks(sList);
 		arr = arr.filter(x=> x && x.track);
 		arr = arr.map(x=>x.track).map(x=>({
@@ -221,64 +228,83 @@ async function updatePlaylistCache(playlists) {
 			artist:x.artists.map(a=>a.name).join(','),
 			album:x.album.name
 		}));
-		db2.setPlaylistCurrSnapshot({	id:sList.id, snapshot_id:sList.snapshot_id });
-		db2.setPlaylistTracks({ id:sList.id, tracks:arr });
+
+		tracks[id] = arr;
+		changed = true;
 	}
-
-
-}
-async function updateAssetFromSpotify() {
-	var tmp = await spotlib.getPlaylists();
-	updatePlaylistCache(tmp); 
-	var spotifyPlaylists = tmp; 
-	var promises = [];
-	var shadow = {
-		playlists: clone(asset.getPlaylists()) || {},
-		playlistsTracks: asset.getPlaylistsTracks() || {}
+	let promises = [];
+	for (var sList of spotifyPlayLists) {
+		promises.push(update(sList));
 	}
+	await Promise.all(promises);
 
-	var changed = false;
-	for (var sList of spotifyPlaylists) {
-		var aList = shadow.playlists[sList.id];
-		if (!aList || (aList.snapshot_id!=sList.snapshot_id)) {
-			// if (aList) 
-			// 	msg('OLD '+aList.name+'\n'+aList.snapshot_id);
-			// else
-			// 	msg('OLD'+sList.name+' non presente');
-			// msg('NEW '+sList.name+'\n'+sList.snapshot_id);
-			//msg(sList.name);
-			promises.push(updatePlaylistFromSpotify(sList, shadow));
+	for(var id in playlists) {
+		if (!idmap[id]) {
+			console.log('playlist '+playlists[id].name+' is not present anymore');
+			delete playlists[id];
+			delete tracks[id];
 			changed = true;
 		}
 	}
 
-	await Promise.all(promises);
-	var deleted = false;
-
-	for(var id in shadow.playlists) {
-		var pl = shadow.playlists[id];
-		var present = spotifyPlaylists.filter(x=>x.id==id).length>0;
-		if (!present) {
-			console.log('cancello la playlist '+pl.name+' '+pl.id+'  perchè non è più presente su spotify');
-			delete shadow.playlistsTracks[id];
-			delete shadow.playlists[id];
-			deleted = true;
-		}
-	}	
-
-	if (changed || deleted) {
-		console.log('aggiorno asset playlists');
-		asset.setPlaylists(shadow.playlists);
-		asset.setPlaylistsTracks(shadow.playlistsTracks);
+	if (changed) {
+		asset.setPlaylists(playlists);
+		asset.setPlaylistsTracks(tracks);
 	}
-	console.log('updateAssetFromSpotify DONE');
-	msg("spotify sync'ed");
+	msg("spotify synchronized");
+
 }
 
 
+// async function updateAssetFromCloud(id) {
+// 	var d = await cloud.read(id);
+// 	debugger;
+// 	if (d && d.playlists) 
+// 		asset.setPlaylists(d.playlists);
+// 	// if (d && d.playlistsTracks) 
+// 	// 	asset.setPlaylistsTracks(d.playlistsTracks);
+// 	if (d && d.selectedPlayLists) 
+// 		asset.setSelectedPlayLists(d.selectedPlayLists);
+// 	if (d && d.blacklist) 
+// 		asset.setBlacklist(d.blacklist);
+// 	if (d && d.scaletta) 
+// 		asset.setScaletta(d.scaletta);
+// }
+
+
+async function updateAssetFromCloudAndDB(profileId) {
+	var cl = await cloud.read(profileId);
+	var db = await db2.get(spotlib.profile.id);
+	cl = cl || { lastSaved:0 };
+	db = db || { lastSaved:0 };
+
+	function best(key, deflt) {
+		let b;
+		if (!cl[key] || (db[key] && db.lastSaved>cl.lastSaved))
+			b = db[key];
+		else
+			b = cl[key];
+		return b || deflt;
+	}
+
+	asset.setPlaylists(best('playlists'), asset.getPlaylists());
+	asset.setPlaylistsTracks(best('playlistsTracks'), asset.getPlaylistsTracks());
+	asset.setSelectedPlayLists(best('selectedPlayLists'), asset.getSelectedPlayLists());	
+	asset.setScaletta(best('scaletta'), asset.getScaletta());
+	let b = asset.getBlacklist();
+	for(var b1 of cl.blacklist ||[])
+		if (!b.includes(b1))
+			b.push(b1);
+	for(var b1 of db.blacklist ||[])
+		if (!b.includes(b1))
+			b.push(b1);
+	asset.setBlacklist(b);
+
+}
+
 async function updateAssetFromDB(profile) {
-	debugger;
-	var d = await db2.get();
+	// debugger;
+	var d = await db2.get(spotlib.profile.id);
 	if (d && d.playlists) 
 		asset.setPlaylists(d.playlists);
 	if (d && d.playlistsTracks) 

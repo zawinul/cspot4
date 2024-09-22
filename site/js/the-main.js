@@ -1,4 +1,3 @@
-var prova2Initialized = $.Deferred();
 var me;
 var commands;
 var div;
@@ -10,7 +9,7 @@ var curTrack;
 var songTimeStart, songLength, songPlaying=false;
 var selectedTracks = [];
 
-function prova2() {
+function theMain() {
 
 	resetNeeded = location.href.indexOf('reset') >= 0;
 
@@ -23,30 +22,40 @@ function prova2() {
 			await Promise.all([p1, db2.isReady]);
 
 			me = spotlib.profile;
+			window.showData = async function() { 
+				console.log('get cloud data')
+				let d = await cloud.read(me.id);
+				console.log({showData:d}); 
+				return d;
+			}
 			loadCss();
 
+			// l'update da DB è veloce e lo facciamo subito
 			await updateAssetFromDB(spotlib.profile.id);
+
+			// l'update da cloud è lento e lo facciamo dopo 3 secondi
+			setTimeout(function(){
+				updateAssetFromCloudAndDB(me.id);
+			}, 3000);
+
 			await initializePage();
 
 			//	spotStatus.addListener(onStatus);
 			asset.on('play-status', onStatus);
 			setTimeout(function(){
 				msg('upd from spotify').css({backgroundColor:'white'});
-				console.log('calling updatePlaylistFromSpotify');
+				console.log('calling updateAssetFromSpotify');
 				updateAssetFromSpotify();
 			}, 5000, "upd spotify");
 
 
 			asset.on('track-changed', updateSong);
 			asset.on('track-changed', function() {
-				// if (asset.curItem) 
-				// 	msg(asset.curItem.name).css({ backgroundColor: 'white' });
-				console.log('asset.curItem.name='+asset.curItem.name);
+				console.log('track changed',asset.getCurItem());
 			});
 			asset.refreshStatus();
 			updateSong();
 			msg('version "'+CSPOT4_VERSION+'"').css({color:'#004400', backgroundColor:'#ffffff', fontSize:20});
-			prova2Initialized.resolve();
 		}catch(e) {
 			debugger;
 			console.log({initError: e});
@@ -54,7 +63,7 @@ function prova2() {
 	}
 
 	function updateSong() {
-		var song = asset.curItem;
+		var song = asset.getCurItem();
 		if (!song) {
 			console.log('waiting for status');
 			return setTimeout(updateSong, 1000, 'upd song');
@@ -63,9 +72,9 @@ function prova2() {
 	}
 	
 	function showSong(song) {
-
-		if (asset.scaletta) {
-			var p = asset.scaletta.indexOf(song.uri);
+		let scaletta = asset.getScaletta();
+		if (scaletta) {
+			var p = scaletta.indexOf(song.uri);
 			if (p>=0)
 				$(".titolo .posizione", div).show().text(p+1);
 			else	
@@ -133,7 +142,7 @@ function prova2() {
 		}
 
 		lastPlayRandomAndSilence = now();
-		asset.scaletta=scaletta;
+		asset.setScaletta(scaletta);
 		await spotlib.setShuffle(false);
 		await spotlib.playUri(uris, null, 0).then(asset.refreshStatus);
 		pwait(500).then(asset.refreshStatus);
@@ -142,9 +151,9 @@ function prova2() {
 
 	function initializePage() {
 		var d = $.Deferred();
-		div = $('<div/>').addClass('prova2-container');
-		$('.prova2').hide();
-		$.get('site/prova2.html').then(function(txt){
+		div = $('<div/>').addClass('main-cspot-container');
+
+		$.get('site/the-main.html').then(function(txt){
 			div.html(txt);
 			onLoad();
 		});
@@ -278,7 +287,7 @@ function prova2() {
 				return;
 			}
 			asset.setSelectedPlayLists(arr);
-			await playRandomAndSilence(50);
+			await playRandomAndSilence(100);
 		}
 
 
@@ -289,7 +298,7 @@ function prova2() {
 		}
 
 		async function deleteThisSong() {
-			var track = clone(asset.curItem);
+			var track = asset.getCurItem();
 			spotlib.playNext().then(asset.refreshStatus);
 			var ret = await deleteTrack(track.id);
 			if (!ret.ok)
@@ -396,20 +405,16 @@ function prova2() {
 
 
 		// certe volte il player rimane in playing anche se il brano è finito
-		var fineBrano = status.progress_ms > 0 && status.progress_ms == status.item.duration_ms;
+		// var fineBrano = status.progress_ms > 0 && status.progress_ms == status.item.duration_ms;
 
 		barra(status);
-
-		// next song
-		// if (status.device) {
-		// 	if (fineBrano) {
-		// 		playRandomAndSilence(10);
-		// 	}
-		// }
 	};
 
 	function loadCss() {
-		$('<link>').appendTo('head').attr({ type: 'text/css', rel: 'stylesheet', href: 'site/css/prova2.css' });
+		$('<link>').appendTo('head').attr({ 
+			type: 'text/css', rel: 'stylesheet', 
+			href: 'site/css/the-main.css' 
+		});
 	}
 
 	function updateProgress() {
@@ -511,5 +516,5 @@ function prova2() {
 }
 
 
-$(() => main.started.then(prova2));
+$(() => main.started.then(theMain));
 

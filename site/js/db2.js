@@ -1,8 +1,8 @@
 var db2 = (function () {
-
-	var dbReady = $.Deferred()
+	let p = Promise.withResolvers();
+	var dbReady = p.promise;
 	var db2;
-	var version = 102;
+	var version = 103;
 
 	function init() {
 		window.indexedDB = window.indexedDB || window.mozIndexedDB || window.webkitIndexedDB || window.msIndexedDB;
@@ -17,7 +17,7 @@ var db2 = (function () {
 			if (!db2) 
 				alert('NOT DB2');
 			else
-				dbReady.resolve();
+				p.resolve();
 			console.log(event);
 		};
 
@@ -29,116 +29,19 @@ var db2 = (function () {
 				msg('DB2 create global');
 				objectStore = db2.createObjectStore("global", { keyPath: "id" });
 			}
-
-			if (!db2.objectStoreNames.contains('playListsCacheSnapshot')) {
-				msg('DB2 create playListsCacheSnapshot');
-				objectStore = db2.createObjectStore("playListsCacheSnapshot", { keyPath: "id" });
-			}
-
-			if (!db2.objectStoreNames.contains('playListsCacheTracks')) {
-				msg('DB2 create playListsCacheTracks');
-				objectStore = db2.createObjectStore("playListsCacheTracks", { keyPath: "id" });
-			}
 		};
 	}
 
 
-	async function getPlaylistCurrSnapshot(id) {
-		await dbReady;
-		var p = new Promise(function(resolve, reject) {
-			function err(event) {
-				gestioneErrori(event);
-				reject(event);
-			}
-			var transaction = db2.transaction(["playListsCacheSnapshot"], "readonly");
-			transaction.onerror = err;
-			var request = transaction.objectStore("playListsCacheSnapshot").get(id);
-			request.onsuccess = function (event) {
-				resolve(request.result);
-			};
-			request.onerror = err;
-		});
-		var v = await p;
-		return v;
-	}
-
-	async function getPlaylistTracks(id) {
-		await dbReady;
-		var p = new Promise(function(resolve, reject) {
-			function err(event) {
-				gestioneErrori(event);
-				reject(event);
-			}
-			var transaction = db2.transaction(["playListsCacheTracks"], "readonly");
-			transaction.onerror = err;
-			var request = transaction.objectStore("playListsCacheTracks").get(id);
-			request.onsuccess = function (event) {
-				resolve(request.result);
-			};
-			request.onerror = err;
-		});
-		var v = await p;
-		return v;
-	}
-
-
-	 async function setPlaylistCurrSnapshot(data) {
-		await dbReady;
-		if (!data)
-			return null;
-
-		var p = new Promise(function(resolve, reject) {
-			function err(event) {
-				gestioneErrori(event);
-				reject(event);
-			}
-			var transaction = db2.transaction(["playListsCacheSnapshot"], "readwrite");
-			var objectStore = transaction.objectStore("playListsCacheSnapshot");
-			transaction.oncomplete = function (event) {
-				console.log('db2 set ok');
-				resolve();
-			};
-			transaction.onerror = err;
-			var request = objectStore.put(data);
-			request.onerror = err;
-		});
-		await p;
-	}
-
-
-	async function setPlaylistTracks(data) {
-		await dbReady;
-		if (!data)
-			return null;
-
-		var p = new Promise(function(resolve, reject) {
-			function err(event) {
-				gestioneErrori(event);
-				reject(event);
-			}
-			var transaction = db2.transaction(["playListsCacheTracks"], "readwrite");
-			var objectStore = transaction.objectStore("playListsCacheTracks");
-			transaction.oncomplete = function (event) {
-				console.log('db2 set ok');
-				resolve();
-			};
-			transaction.onerror = err;
-			var request = objectStore.put(data);
-			request.onerror = err;
-
-		});
-		await p;
-	} 
 
 
 		
-	async function set(data) {
+	async function set(profileId, data) {
 		if (!data)
 			return null;
 
 		await dbReady;
-		if (!data.id)
-			data.id=0;
+		data.id = profileId;
 
 		var p = new Promise(function(resolve, reject) {
 			function err(event) {
@@ -160,10 +63,8 @@ var db2 = (function () {
 	}
 
 	
-	async function get(id) {
+	async function get(profileId) {
 		await dbReady;
-		if (!id)
-			id=0;
 
 		var p = new Promise(function(resolve, reject) {
 			function err(event) {
@@ -173,7 +74,7 @@ var db2 = (function () {
 
 			var transaction = db2.transaction(["global"], "readonly");
 			transaction.onerror = err;
-			var request = transaction.objectStore("global").get(id);
+			var request = transaction.objectStore("global").get(profileId);
 			request.onsuccess = function (event) {
 				resolve(request.result);
 			};
@@ -199,10 +100,6 @@ var db2 = (function () {
 	return {
 		set,
 		get,
-		getPlaylistCurrSnapshot,
-		getPlaylistTracks,
-		setPlaylistCurrSnapshot,
-		setPlaylistTracks,
 	
 		isReady: dbReady
 	};
