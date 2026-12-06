@@ -144,9 +144,9 @@ flowchart LR
 
     UI -- "GET file statici" --> CF --> S3SITE
     UI -- "window.open" --> AUTH
-    AUTH -- "redirect + scambio code<br/>(con client secret!)" --> ACC
-    AUTH -- "postMessage(token)" --> UI
-    UI -- "refresh token<br/>(con client secret!)" --> ACC
+    AUTH -- "redirect + scambio code<br/>(PKCE, senza secret)" --> ACC
+    AUTH -- "postMessage(token)<br/>solo stessa origine" --> UI
+    UI -- "refresh token<br/>(PKCE, senza secret)" --> ACC
     UI -- "Bearer token" --> API
     API -. "comanda" .-> DEV
     UI <--> LS
@@ -248,15 +248,15 @@ sequenceDiagram
     B-->>L: POST /spotify-user-data/idProfilo (dopo 5 s)
 ```
 
-### 5.2 Autenticazione (oggi)
+### 5.2 Autenticazione (Authorization Code + PKCE, dal 06/12/2026)
 
-1. `spotlib.getToken` non ha un token valido in memoria.
-2. Se `localStorage.cspot4RefreshToken` esiste, chiama `POST accounts.spotify.com/api/token` con `grant_type=refresh_token` e header `Authorization: Basic base64(client_id:client_secret)`.
-3. Altrimenti apre `auth/index.html?__START__=1`. La pagina redirige a `/authorize` con `response_type=code` e `state=jumpback` fisso.
-4. Spotify torna su `auth/index.html?code=...`. La pagina scambia il code con i token, **di nuovo con il client secret**, e manda `{token, refresh_token}` codificati in base64 alla finestra principale con `postMessage(..., "*")`, poi si chiude.
-5. La finestra principale salva i token in `localStorage`.
+1. `spotlib.getToken` non ha un token valido in memoria. Le chiamate concorrenti condividono un'unica richiesta in corso.
+2. Se `localStorage.cspot4RefreshToken` esiste, chiama `POST accounts.spotify.com/api/token` con `grant_type=refresh_token` e `client_id`, **senza secret**. Se Spotify restituisce un nuovo refresh token, lo salva. Se il refresh viene rifiutato (400/401), cancella il refresh token e passa al login.
+3. Altrimenti apre il popup `auth/index.html?__START__=1`. La pagina genera `code_verifier` e `state` casuali, li tiene in `sessionStorage` e redirige a `/authorize` con `code_challenge_method=S256`.
+4. Spotify torna su `auth/index.html?code=...&state=...`. La pagina controlla lo `state`, scambia il code con `client_id` e `code_verifier` e manda `{token, refresh_token, expires_in}` alla finestra principale con `postMessage(msg, location.origin)`, poi si chiude. In caso di errore manda `onTokenError` e mostra il motivo.
+5. La finestra principale accetta solo messaggi con `event.origin` uguale al proprio e `event.source` uguale al popup, e salva in `localStorage` **solo** il refresh token (le vecchie chiavi `cspot4Token`/`cspot4TokenExpire` vengono cancellate).
 
-Il client secret si trova in chiaro in `auth/auth.js` e in `site/js/spotlib.js`. Va considerato compromesso (vedi handoff, § 3.1).
+Il client id (pubblico) sta in `auth/spotify-config.js`, condiviso da app e popup. Il vecchio client secret resta nella storia git: va **ruotato** nella dashboard Spotify dopo il deploy della versione PKCE (vedi handoff, § 3.1). Pubblicato il 06/12/2026: in produzione Spotify ha accettato senza secret anche il refresh token emesso dal vecchio flusso, quindi non è stato necessario rifare il login.
 
 ### 5.3 Riproduzione casuale (random)
 
@@ -353,9 +353,9 @@ Questa sezione completa l'handoff con quanto emerso dalla lettura del codice. Or
   2. per prudenza revocarlo da GitHub → Settings → Developer settings → Personal access tokens.
 - **Da verificare:** se il repository GitHub è pubblico, anche il client secret Spotify è pubblico da anni (è in tutta la storia).
 
-### S-2. Client secret Spotify nel client (CRITICO, noto)
+### S-2. Client secret Spotify nel client (CRITICO, noto; codice corretto, rotazione da fare)
 
-Vedi handoff § 3.1. Va ruotato e il flusso va sostituito con **Authorization Code + PKCE**, che non richiede il secret.
+Vedi handoff § 3.1. Il 06/12/2026 il flusso è stato sostituito con **Authorization Code + PKCE** (§ 5.2) e il secret è stato tolto dal codice. Restano: deploy e poi **rotazione del secret** nella dashboard Spotify (il valore vecchio è nella storia git).
 
 ### S-3. Lambda senza autenticazione, bucket scelto dal client (ALTO, noto)
 
@@ -384,15 +384,15 @@ I nomi delle playlist sono scelti da chiunque le crei, e l'app elenca anche le p
 - `auth/auth.js` manda i token con `postMessage(..., "*")`: se la finestra che ha aperto il popup non è l'app (per esempio una pagina di terzi che apre `auth/index.html`), riceve i token.
 - `spotlib.getToken` accetta il primo messaggio che arriva **da qualsiasi origine** e lo salva come token.
 
-**Cosa fare:** usare `location.origin` come destinazione e controllare `event.origin` nel ricevente. Con PKCE il popup può sparire del tutto: redirect nella stessa finestra.
+**Corretto il 06/12/2026:** destinazione `location.origin`, controllo di `event.origin` e `event.source` nel ricevente. Il popup è stato mantenuto per non perdere lo stato della pagina principale.
 
 ### S-7. `state` OAuth fisso (MEDIO, nuovo)
 
-`state=jumpback` è costante e non viene verificato al ritorno: non protegge da CSRF sul login. Con PKCE va generato a caso e controllato.
+`state=jumpback` è costante e non viene verificato al ritorno: non protegge da CSRF sul login. **Corretto il 06/12/2026:** `state` casuale, salvato in `sessionStorage` e controllato al ritorno.
 
 ### S-8. Refresh token in `localStorage` (MEDIO, noto)
 
-Vedi handoff § 3.8. È accettabile solo insieme a S-5 risolto e a una CSP. Spotify con PKCE **ruota** i refresh token: il nuovo refresh token restituito va salvato (oggi `refreshToken()` lo ignora).
+Vedi handoff § 3.8. È accettabile solo insieme a S-5 risolto e a una CSP. Spotify con PKCE **ruota** i refresh token: il nuovo refresh token restituito va salvato (fatto il 06/12/2026). L'access token non viene più salvato in `localStorage`.
 
 ### S-9. Librerie e CDN (BASSO-MEDIO, noto)
 
@@ -417,8 +417,8 @@ jQuery 3.1.1 (XSS noti prima della 3.5), moment 2.20.1 (ReDoS), kit Font Awesome
 | D-7 | `spotlib.js:148` | `/v1/me/playlists` con `limit=50` senza paginazione. | Le playlist oltre la cinquantesima non vengono viste e vengono **tolte** dai dati salvati. |
 | D-8 | `initialize-device.js:43,50` | Con più dispositivi e nessuno attivo, `curdev.id` dà errore; `ko()` non esiste. | L'avvio si blocca. |
 | D-9 | `the-main.js:415` | `status.device.name` letto prima di controllare che `device` esista. | Eccezione nel listener di stato. |
-| D-10 | `spotlib.js:528-573` | Nessuna protezione dalle chiamate concorrenti a `getToken`: con il token scaduto, più chiamate fanno più refresh in parallelo e, senza refresh token, aprono più popup. Il popup, aperto fuori da un clic, può essere bloccato dal browser. | Login instabile; refresh duplicati. |
-| D-11 | `spotlib.js:625-647` | Se il refresh fallisce (token revocato), la risposta non viene gestita e il refresh token non valido resta in `localStorage`. | A ogni avvio si riprova un refresh destinato a fallire. |
+| D-10 | ~~`spotlib.js:528-573`~~ **Risolto 06/12/2026 (PKCE)**. | Nessuna protezione dalle chiamate concorrenti a `getToken`: con il token scaduto, più chiamate fanno più refresh in parallelo e, senza refresh token, aprono più popup. Il popup, aperto fuori da un clic, può essere bloccato dal browser. | Login instabile; refresh duplicati. |
+| D-11 | ~~`spotlib.js:625-647`~~ **Risolto 06/12/2026 (PKCE)**. | Se il refresh fallisce (token revocato), la risposta non viene gestita e il refresh token non valido resta in `localStorage`. | A ogni avvio si riprova un refresh destinato a fallire. |
 | D-12 | `choose-playlist.js` | La selezione precedente non viene proposta (`selectedPlaylists` letto ma non usato). | Bisogna riselezionare le playlist ogni volta. |
 | D-13 | `lambda/index.js` | Oggetto mancante → risposta di debug invece di 404. | Il client riceve un oggetto estraneo come "dati utente". |
 

@@ -25,7 +25,7 @@ Non ci sono test né linter: verifica le modifiche nel browser (console + rete).
 
 ## Regole di sicurezza (vincolanti)
 
-- **Mai** scrivere segreti (client secret Spotify, token, chiavi AWS, PAT GitHub) nel codice, nei documenti, nei commit o nei messaggi. Nel codice attuale il secret Spotify è ancora presente: non copiarlo altrove e non citarne il valore.
+- **Mai** scrivere segreti (client secret Spotify, token, chiavi AWS, PAT GitHub) nel codice, nei documenti, nei commit o nei messaggi. Il login usa PKCE: il client secret Spotify non serve e non deve tornare nel codice (il vecchio valore è nella storia git: non citarlo).
 - **Nessuna modifica a risorse AWS** (IAM, S3, Lambda, CloudFront, Cognito) né deploy (`aws-sync.bat`, `aws-refresh-cache.bat`, `aws lambda update-*`) senza ok esplicito dell'utente per quella specifica operazione. L'account è sotto osservazione dopo un incidente.
 - Comandi AWS in sola lettura: profilo CLI `paolo` (progetto) o `paolo-admin` (gestione account), sempre esplicito con `--profile`.
 - JSON passati alla AWS CLI con `file://`: solo caratteri ASCII.

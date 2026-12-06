@@ -525,125 +525,104 @@ var spotlib = {
 	// 	}
 	// }
 
+	// Token di accesso Spotify (Authorization Code + PKCE, nessun client secret).
+	// Ordine: token in memoria ancora valido -> refresh token in localStorage -> popup di login.
+	// Le chiamate concorrenti condividono la stessa richiesta (un solo popup).
 	async function getToken() {
-		let minExpire = now() + 60000;
-		if (getToken.token && getToken.expire && (minExpire < getToken.expire)) {
-			//console.log('token già presente in getToken d=' + Math.floor((getToken.expire - now()) / 1000) + ' valido fino a ' + new Date(getToken.expire));
+		if (getToken.token && getToken.expire && (now() + 60000 < getToken.expire))
 			return getToken.token;
-		}
+		if (!getToken.pending)
+			getToken.pending = obtainToken().finally(() => { getToken.pending = null; });
+		return getToken.pending;
+	}
+
+	async function obtainToken() {
 		let z = await refreshToken();
-		if (z)  {
-			getToken.token = z.token;
-			getToken.expire = z.expire;
-			return z.token;
-		}
-
-		// // abbiamo un token valido in localStorage ?
-		// var x = (localStorage && localStorage.cspot4Token) ? localStorage.cspot4Token : null;
-		// var y = (localStorage && localStorage.cspot4TokenExpire) ? localStorage.cspot4TokenExpire - 0 : 0;
-		// if (x && y && (y - 0 > minExpire)) {
-		// 	getToken.expire = y;
-		// 	getToken.d = new $.Deferred().resolve(x);
-		// 	console.log('token già presente in localstorage d=' + Math.floor((getToken.expire - now()) / 1000) + ' valido fino a ' + new Date(getToken.expire));
-		// 	return getToken.d;
-		// }
-
-		// generazione nuovo token
-		let p = new Promise(function(resolve, reject){
-			function msgListener(event) {
-				window.removeEventListener("message",msgListener);
-				console.log(JSON.stringify({ messageArrived: { event: event } }, null, 2));
-				try {
-					var msg = JSON.parse(atob(event.data));
-					console.log(JSON.stringify({ msg: msg }, null, 2));
-					getToken.token = localStorage.cspot4Token = msg.token;
-					getToken.refreshToken = localStorage.cspot4RefreshToken = msg.refresh_token;
-					getToken.expire = new Date().getTime() + 3600 * 1000;
-					localStorage.cspot4TokenExpire = "" + getToken.expire;
-					resolve(msg.token);
-				} catch (e) { 
-					reject(e);
-				}
-			};
-			window.addEventListener("message",msgListener, false);
-			window.open('auth/index.html?__START__=1&a='+Math.random());
-		});
-		let t = await p;
-		return t;
+		if (!z)
+			z = await loginPopup();
+		getToken.token = z.token;
+		getToken.expire = z.expire;
+		return z.token;
 	}
 
+	function saveRefreshToken(rt) {
+		if (rt)
+			localStorage.cspot4RefreshToken = rt;
+		// chiavi del vecchio flusso: l'access token non va tenuto in localStorage
+		delete localStorage.cspot4Token;
+		delete localStorage.cspot4TokenExpire;
+	}
 
-	function OLD_getToken() {
-		//console.log('getToken');
-		// abbiamo una promessa di token valido in memoria?
-		let minExpire = now() + 60000;
-		var d = getToken.d;
-		if (d) {
-			if (getToken.expire && (minExpire < getToken.expire)) {
-				console.log('token già presente in getToken d=' + Math.floor((getToken.expire - now()) / 1000) + ' valido fino a ' + new Date(getToken.expire));
-				return d;
+	function loginPopup() {
+		return new Promise(function (resolve, reject) {
+			const popup = window.open('auth/index.html?__START__=1');
+			if (!popup) {
+				reject(new Error('popup di login bloccato dal browser'));
+				return;
 			}
-		}
-
-		// abbiamo un token valido in localStorage ?
-		var x = (localStorage && localStorage.cspot4Token) ? localStorage.cspot4Token : null;
-		var y = (localStorage && localStorage.cspot4TokenExpire) ? localStorage.cspot4TokenExpire - 0 : 0;
-		if (x && y && (y - 0 > minExpire)) {
-			getToken.expire = y;
-			getToken.d = new $.Deferred().resolve(x);
-			console.log('token già presente in localstorage d=' + Math.floor((getToken.expire - now()) / 1000) + ' valido fino a ' + new Date(getToken.expire));
-			return getToken.d;
-		}
-
-		// generazione nuovo token
-		d = getToken.d = $.Deferred();
-		getToken.expire = now() + 3600 * 1000;
-		console.log('creata promessa di token');
-
-		if (!getToken.listenerAdded) {
-			window.addEventListener("message", function (event) {
-				console.log(JSON.stringify({ messageArrived: { event: event } }, null, 2));
-				try {
-					debugger;
-					var msg = JSON.parse(atob(event.data));
-					console.log(JSON.stringify({ msg: msg }, null, 2));
-					localStorage.cspot4Token = msg.token;
-					localStorage.cspot4RefreshToken = msg.refresh_token;
-					getToken.expire = new Date().getTime() + 3600 * 1000;
-					localStorage.cspot4TokenExpire = "" + getToken.expire;
-					d.resolve(msg.token);
-				} catch (e) { }
-			}, false);
-			getToken.listenerAdded = true;
-		}
-		window.open('auth/index.html?__START__=1&a='+Math.random());
-		return d;
+			let done = false;
+			function finish() {
+				done = true;
+				window.removeEventListener('message', onMessage);
+				clearInterval(watch);
+			}
+			function onMessage(event) {
+				// accetta solo messaggi del nostro popup, dalla nostra origine
+				if (event.origin !== location.origin || event.source !== popup)
+					return;
+				const msg = event.data || {};
+				if (msg.cmd === 'onToken' && msg.token) {
+					finish();
+					saveRefreshToken(msg.refresh_token);
+					resolve({ token: msg.token, expire: now() + (msg.expires_in || 3600) * 1000 });
+				}
+				else if (msg.cmd === 'onTokenError') {
+					finish();
+					reject(new Error(msg.error || 'login non riuscito'));
+				}
+			}
+			// se l'utente chiude il popup senza completare il login
+			const watch = setInterval(function () {
+				if (popup.closed)
+					setTimeout(function () {
+						if (!done) {
+							finish();
+							reject(new Error('login annullato'));
+						}
+					}, 1000);
+			}, 1000);
+			window.addEventListener('message', onMessage);
+		});
 	}
 
-
-
+	// Rinnova l'access token. Con PKCE Spotify puo' restituire un nuovo refresh token
+	// (quello vecchio smette di valere): va salvato.
+	// Se Spotify rifiuta il refresh token (revocato o scaduto) lo si cancella e si rifa' il login.
 	async function refreshToken() {
-		if (!localStorage.cspot4RefreshToken)
+		const rt = localStorage.cspot4RefreshToken;
+		if (!rt)
 			return null;
-		const client_id = '5bc49ed38d23431f88c4bf5258814a48';
-		const client_secret = '15471e935b2d41f2aecf4d6ba7807b2d';
-		let reftoken = encodeURIComponent(localStorage.cspot4RefreshToken);
-		let body = `refresh_token=${reftoken}&grant_type=refresh_token`;
-		let res = await fetch("https://accounts.spotify.com/api/token", {
+		const res = await fetch(SPOTIFY_TOKEN_URL, {
 			method: "POST",
-			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded',
-				'Authorization': 'Basic ' + btoa(client_id + ':' + client_secret)
-			},
-			body
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+			body: new URLSearchParams({
+				grant_type: 'refresh_token',
+				refresh_token: rt,
+				client_id: SPOTIFY_CLIENT_ID
+			})
 		});
-		let jdata = await res.json();
-		if (!jdata.access_token)
+		const jdata = await res.json().catch(() => ({}));
+		if (!res.ok || !jdata.access_token) {
+			console.warn('refresh token non accettato:', jdata.error || res.status);
+			if (res.status === 400 || res.status === 401)
+				delete localStorage.cspot4RefreshToken;
 			return null;
-		return {
-			token:jdata.access_token,
-			expire: now()+jdata.expires_in*1000
 		}
+		saveRefreshToken(jdata.refresh_token);
+		return {
+			token: jdata.access_token,
+			expire: now() + jdata.expires_in * 1000
+		};
 	}
 
 
