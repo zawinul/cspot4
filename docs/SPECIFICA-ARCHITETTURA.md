@@ -346,7 +346,7 @@ Il dettaglio delle risorse AWS è nell'handoff (§ 2). In sintesi:
 
 | Elemento | Oggi |
 |---|---|
-| Hosting | S3 pubblico + CloudFront senza OAC, dominio `spotify.andrenacci.com`. |
+| Hosting | Dal 06/12/2026: bucket S3 **privato** (Block Public Access attivo, niente website hosting) letto solo da CloudFront tramite **OAC** `E39SQ53UF6VTYV`; CloudFront `E150W611M1TT5C` con redirect da http a https e response headers policy `cspot4-security-headers` (HSTS 1 anno, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`). La CSP è nel `<meta>` delle pagine. Dominio `spotify.andrenacci.com`. |
 | Deploy | `aws-sync.bat` (corretto il 06/12/2026): copia `index.html` e sincronizza con `--delete` solo `auth/` e `site/` (esclusi `*.less`, `idee.txt`, `awstest.html`). Prima pubblicava l'intera radice del repository. |
 | Invalidazione | `aws-refresh-cache.bat`: invalida `/*` su CloudFront. |
 | Lambda | Aggiornata a mano dalla console (nessuno script nel repository). |
@@ -382,7 +382,7 @@ Vedi handoff § 3.3. In più, dalla lettura del codice:
 
 ### S-4. File di sviluppo pubblicati (ALTO, noto)
 
-Vedi handoff § 3.2. Lo script di deploy va cambiato in modo da pubblicare **solo** `index.html`, `auth/` e `site/` (meglio ancora una cartella `dist/` prodotta da uno script), La `.git/` è stata **cancellata dal bucket il 06/12/2026** (il bucket non ha versioning, quindi la cancellazione è definitiva), con invalidazione CloudFront di `/.git/*`. Lo stesso giorno sono stati tolti `.vscode/`, `.gitignore`, `lambda/` e i `.bat`; dalla bucket policy è stato tolto il `ListBucket` pubblico; `aws-sync.bat` ora pubblica solo `index.html`, `auth/` e `site/` (con `--delete`). Resta da fare: bucket privato con OAC.
+Vedi handoff § 3.2. Lo script di deploy va cambiato in modo da pubblicare **solo** `index.html`, `auth/` e `site/` (meglio ancora una cartella `dist/` prodotta da uno script), La `.git/` è stata **cancellata dal bucket il 06/12/2026** (il bucket non ha versioning, quindi la cancellazione è definitiva), con invalidazione CloudFront di `/.git/*`. Lo stesso giorno sono stati tolti `.vscode/`, `.gitignore`, `lambda/` e i `.bat`; dalla bucket policy è stato tolto il `ListBucket` pubblico; `aws-sync.bat` ora pubblica solo `index.html`, `auth/` e `site/` (con `--delete`). Il 06/12/2026 il bucket è diventato privato, letto solo da CloudFront con OAC (§ 8). **Risolto.**
 
 ### S-5. XSS da nomi di brani e playlist (ALTO, nuovo; **corretto 06/12/2026**, CSP da fare)
 
@@ -533,11 +533,11 @@ L'ordine segue il rischio. Le azioni sull'account AWS richiedono sempre l'ok esp
 |---|---|---|
 | **0. Emergenza** | Revocare il PAT GitHub e togliere il token dal remote. Verificare se il repository GitHub è pubblico. Cancellare dal bucket `.git/`, `.vscode/`, `lambda/`, `.bat`, `.gitignore`, `docs/`, gli handoff. Ruotare il client secret Spotify (l'app si rompe finché non c'è PKCE: farlo insieme alla fase 2, oppure accettare il fermo). | S-1, S-4, S-2 (in parte) |
 | **1. Ripresa del repository** | Commit dello stato attuale di `multiuser`; `.gitignore` adeguato; server locale di sviluppo; script di build verso `dist/`. | debito |
-| **2. PKCE** | Nuovo modulo di autenticazione, rimozione del secret, `state` casuale, controllo dell'origine, scope ridotti. | S-2, S-6, S-7, S-8, D-10, D-11 |
-| **3. XSS** | `.text()` al posto di `.html()` con dati esterni (`msg`, `rot-label`). | S-5 |
-| **4. Lambda v2** | Nuovo contratto, verifica del token, bucket fisso, Node 22 + SDK v3, ruolo minimo, CORS limitato. Migrazione dei 2 oggetti esistenti (stessa chiave = id profilo, quindi nessuna migrazione dei dati). | S-3, D-13 |
-| **5. Hosting** | OAC, bucket privato, header di sicurezza, CSP. | S-4, S-8, S-9 |
-| **6. Pulizia AWS** | Risorse Cognito e quelle del 2017 (handoff § 3.5–3.6), dopo backup. | handoff |
+| **2. PKCE** | Nuovo modulo di autenticazione, rimozione del secret, `state` casuale, controllo dell'origine, scope ridotti. **Fatto il 06/12/2026.** | S-2, S-6, S-7, S-8, D-10, D-11 |
+| **3. XSS** | `.text()` al posto di `.html()` con dati esterni (`msg`, `rot-label`). **Fatto il 06/12/2026.** | S-5 |
+| **4. Lambda v2** | Nuovo contratto, verifica del token, bucket fisso, Node 22 + SDK v3, ruolo minimo, CORS limitato. Migrazione dei 2 oggetti esistenti (stessa chiave = id profilo, quindi nessuna migrazione dei dati). **Fatto il 06/12/2026.** | S-3, D-13 |
+| **5. Hosting** | OAC, bucket privato, header di sicurezza, CSP. **Fatto il 06/12/2026.** | S-4, S-8, S-9 |
+| **6. Pulizia AWS** | Risorse Cognito e quelle del 2017 (handoff § 3.5–3.6), dopo backup. **Fatto il 06/12/2026** (backup in `C:\prove\backup-aws\`). | handoff |
 | **7. Difetti e debito** | D-1 … D-12, codice morto, librerie. | § 10 |
 
 ## 13. Glossario

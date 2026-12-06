@@ -113,3 +113,16 @@ Le risorse sono state verificate in sola lettura il 05/12/2026. Questo documento
 - **Profilo CLI:** nel progetto aws-manage si usa `paolo-admin`; gli script di deploy di cspot4 usano il profilo `paolo-operator` (dal 06/12/2026; il vecchio profilo `paolo` non esiste più).
 - **Account sotto osservazione:** l'account è ancora seguito dopo l'incidente. Su `aws-manage` vale la regola: modifiche a IAM e risorse solo con ok esplicito dell'utente.
 - **Codifica dei file JSON:** i file JSON passati alla AWS CLI con `file://` su Windows devono essere **solo ASCII**, perché la CLI li legge in cp1252.
+
+## 8. Aggiornamento del 06/12/2026
+
+Fatto con Claude Code (dettagli nei commit del branch `multiuser` e in `docs/SPECIFICA-ARCHITETTURA.md`):
+
+- **Bucket del sito:** tolti `.git/` e i file di sviluppo; `aws-sync.bat` pubblica solo `index.html`, `auth/` e `site/`. Il bucket è **privato** (Block Public Access, niente website hosting), letto solo da CloudFront tramite OAC `E39SQ53UF6VTYV`; CloudFront fa redirect a https e aggiunge gli header di sicurezza (policy `cspot4-security-headers`).
+- **Spotify:** login con Authorization Code + PKCE, client secret tolto dal codice e **ruotato** nella dashboard.
+- **XSS** corretto (`.text()` per i dati esterni), **CSP** nel `<meta>` delle pagine e **SRI** sugli script da CDN.
+- **Lambda `store-s3` v2** (Node 22): l'utente si ricava dal token Spotify, bucket fisso, nessun dato di debug, CORS limitato al dominio dell'app, concorrenza riservata 5. Ruolo ridotto a `GetObject`/`PutObject` su `spotify-user-data/*` più `ListBucket` sul bucket (tolti `s3:*` e le azioni a livello di account, tra cui `PutAccountPublicAccessBlock`). Bucket `spotify-user-data` con versioning e scadenza delle versioni vecchie a 30 giorni. Cancellato l'oggetto non più usato `87hfgkglfymd35y9spwid0rph`.
+- **Cancellati**, dopo backup in `C:\prove\backup-aws\` (bucket completo in `cspot4/`, configurazioni e codice in `config/`): bucket `cspot4`, identity pool `cspot4pool`, ruolo `Cognito_cspot4poolAuth_Role`, policy `cspot4-regola-accesso-unauth` (5 versioni), Lambda `spotifyLambda`, API Gateway `mySpotifyService` e `mss2`, ruolo `my-service-dev-IamRoleLambdaExecution-OBVKOOK03ZXF`.
+- **Profili CLI:** `paolo-operator` per il deploy del sito; `paolo-admin` per Lambda, IAM e configurazione (a `paolo-operator` mancano i permessi Lambda).
+
+Restano: il log group `/aws/lambda/spotifyLambda` (20 KB, non più usato); la pulizia degli URL di redirect nella dashboard Spotify (fra cui quelli `s3-website` e CloudFront `d1r52...`, che ora non funzionano più); l'aggiornamento di jQuery e moment; i difetti D-1 … D-12 della specifica.
