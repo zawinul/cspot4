@@ -8,8 +8,8 @@ var spotlib = {
 
 (function () {
 
-	var led = $('<div/>');
-	led.css({ position: 'absolute', zIndex: 9999, top: 4, left: 4, width: 6, height: 6, borderRadius: 3, backgroundColor: 'red', opacity: 0 })
+	var led = $('<div class="led"/>');
+
 	var ledcnt = 0;
 
 	setTimeout(function () { led.appendTo('body'); }, 2000, 'led append');
@@ -26,8 +26,8 @@ var spotlib = {
 	}
 
 	async function sendReq(req) {
-		if (!req.myNoLog)
-				console.log({sendReq:req});
+		// if (!req.myNoLog)
+		// 	console.log({sendReq:req});
 		let token = await getToken();
 		let p = new Promise(function(resolve, reject){
 			ledOn();
@@ -146,7 +146,7 @@ var spotlib = {
 	async function getPlaylists() {
 		console.log('getPlaylists');
 		let pl = await callSpotify("https://api.spotify.com/v1/me/playlists", { limit: 50 });
-		spotlib.playlists = pl.items;
+		spotlib.playlists = pl.items.filter(x=>!!x);
 
 		return spotlib.playlists;
 	}
@@ -264,28 +264,19 @@ var spotlib = {
 
 	
 	async function getStatus() {
-		function sleep(ms) {
-			return new Promise(function(resolve){
-				setTimeout(resolve,ms);
+		try {
+			let x = await sendReq({
+				method: 'GET',
+				dataType: 'text',
+				url: "https://api.spotify.com/v1/me/player",
+				myNoLog:true
 			});
-		}
-		while (true) {
-			try {
-				let x = await sendReq({
-					method: 'GET',
-					dataType: 'text',
-					url: "https://api.spotify.com/v1/me/player",
-					myNoLog:true
-				});
-				if (x && x.trim()!='')  {
-					spotlib.status = JSON.parse(x);
-					return spotlib.status;	
-				}
-			} catch(e) { 
-				console.log(e);
+			if (x && x.trim()!='')  {
+				spotlib.status = JSON.parse(x);
+				return spotlib.status;	
 			}
-			console.log('get status failed, retry in 3 second');
-			await sleep(3000);
+		} catch(e) { 
+			console.log(e);
 		}
 	}
 
@@ -297,7 +288,6 @@ var spotlib = {
 			url: "https://api.spotify.com/v1/me/player/devices"
 		};
 		return sendReq(req).then(resp => {
-			msg('resp ' + !!resp.device + ' ' + !!resp.devices);
 			if (resp.device)
 				return [resp.device];
 			else
@@ -510,34 +500,33 @@ var spotlib = {
 		return p;
 	}
 
-	function sample() {
-		var da = getPlaylistByName('temp', true);
-		var db = getPlaylistByName('temp2', false);
-		$.when(da, db).then(onData);
+	// function sample() {
+	// 	var da = getPlaylistByName('temp', true);
+	// 	var db = getPlaylistByName('temp2', false);
+	// 	$.when(da, db).then(onData);
 
-		function onData(a, b) {
-			console.log({ a: a, b: b });
-			var arr = [];
-			for (var i = 0; i < a.tracks.items.length; i++)
-				arr.push(a.tracks.items[i].track.uri);
-			console.log({ arr: arr });
+	// 	function onData(a, b) {
+	// 		console.log({ a: a, b: b });
+	// 		var arr = [];
+	// 		for (var i = 0; i < a.tracks.items.length; i++)
+	// 			arr.push(a.tracks.items[i].track.uri);
+	// 		console.log({ arr: arr });
 
-			for (var i = 0; i < 3000; i++) { //scramble
-				var i1 = Math.floor(Math.random() * arr.length);
-				var i2 = Math.floor(Math.random() * arr.length);
-				var t1 = arr[i1];
-				var t2 = arr[i2];
-				arr[i1] = t2;
-				arr[i2] = t1;
-			}
-			console.log('sorted');
-			setPlaylistTracks(b, arr);
-		}
-	}
+	// 		for (var i = 0; i < 3000; i++) { //scramble
+	// 			var i1 = Math.floor(Math.random() * arr.length);
+	// 			var i2 = Math.floor(Math.random() * arr.length);
+	// 			var t1 = arr[i1];
+	// 			var t2 = arr[i2];
+	// 			arr[i1] = t2;
+	// 			arr[i2] = t1;
+	// 		}
+	// 		console.log('sorted');
+	// 		setPlaylistTracks(b, arr);
+	// 	}
+	// }
 
 	async function getToken() {
 		let minExpire = now() + 60000;
-
 		if (getToken.token && getToken.expire && (minExpire < getToken.expire)) {
 			//console.log('token già presente in getToken d=' + Math.floor((getToken.expire - now()) / 1000) + ' valido fino a ' + new Date(getToken.expire));
 			return getToken.token;

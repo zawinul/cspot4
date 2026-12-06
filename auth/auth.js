@@ -13,6 +13,7 @@ function init() {
 
 
 function start() {
+	debugger;
 	var base = location.href.split('?')[0].split('#')[0];
 	var scope = ["playlist-read-private", "playlist-read-collaborative",
 		"playlist-modify-public", "playlist-modify-private",

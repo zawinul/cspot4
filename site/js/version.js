@@ -1,1 +1,1 @@
-var CSPOT4_VERSION = "25 album";
+var CSPOT4_VERSION = "29 sel playlists";

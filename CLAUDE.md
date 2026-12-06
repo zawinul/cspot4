@@ -1,0 +1,38 @@
+# CLAUDE.md
+
+Istruzioni per Claude Code su questo repository. Rispondi e scrivi la documentazione in **italiano**.
+
+## Cos'è
+
+CSPOT4: web app (HTML + JS + jQuery, nessuna build) che fa da telecomando di Spotify Connect tramite la Spotify Web API, con una Lambda AWS (`lambda/`) che salva i dati utente su S3.
+
+- Specifica e architettura: `docs/SPECIFICA-ARCHITETTURA.md` (leggilo prima di modifiche non banali).
+- Stato della sicurezza e risorse AWS: `HANDOFF-cspot4-sicurezza.md`.
+
+## Struttura
+
+- `index.html`: unica pagina; l'**ordine dei `<script>` conta** (moduli = variabili globali).
+- `auth/`: popup OAuth Spotify.
+- `site/js/`: moduli. Centrali: `spotlib.js` (API Spotify + token), `asset.js` (store + persistenza), `the-main.js` (controller e comandi), `cloud.js` (client Lambda), `db2.js` (IndexedDB).
+- `site/*.html`: frammenti caricati con `$.get`.
+- `lambda/`: Lambda `store-s3` (Node, `aws-sdk` v2), deployata a mano.
+
+## Sviluppo locale
+
+Non c'è un `package.json`. Serve un server statico dalla radice, per esempio `npx http-server -p 8080 -c-1` oppure `python -m http.server 8080`, perché i frammenti HTML sono caricati via XHR. Il login funziona solo se l'URL di redirect (`.../auth/index.html`) è registrato nella dashboard dell'app Spotify.
+
+Non ci sono test né linter: verifica le modifiche nel browser (console + rete).
+
+## Regole di sicurezza (vincolanti)
+
+- **Mai** scrivere segreti (client secret Spotify, token, chiavi AWS, PAT GitHub) nel codice, nei documenti, nei commit o nei messaggi. Nel codice attuale il secret Spotify è ancora presente: non copiarlo altrove e non citarne il valore.
+- **Nessuna modifica a risorse AWS** (IAM, S3, Lambda, CloudFront, Cognito) né deploy (`aws-sync.bat`, `aws-refresh-cache.bat`, `aws lambda update-*`) senza ok esplicito dell'utente per quella specifica operazione. L'account è sotto osservazione dopo un incidente.
+- Comandi AWS in sola lettura: profilo CLI `paolo` (progetto) o `paolo-admin` (gestione account), sempre esplicito con `--profile`.
+- JSON passati alla AWS CLI con `file://`: solo caratteri ASCII.
+- Dati esterni (nomi di brani, playlist, artisti) nel DOM solo con `.text()`/`textContent`, mai con `.html()` o concatenazione in stringhe HTML.
+- Nessun nuovo script da CDN senza `integrity` (SRI).
+
+## Git
+
+- Branch di lavoro: `multiuser`; principale: `master`.
+- Commit e push solo su richiesta.

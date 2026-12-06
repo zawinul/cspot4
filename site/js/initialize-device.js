@@ -9,14 +9,14 @@ function initializeDevice() {
 	.then(spotlib.getDevices)
 	.then(selectDevice)
 	.then(d=>{
-		msg('device corrente = ' + d.name);
+		//msg('device corrente = ' + d.name);
 		if (localStorage)
 			localStorage.currDeviceId = d.id;
 
 		if (curdev && (d.id==curdev.id)) 
 			return d;
 
-		msg('devo attivare '+d.name);
+		//msg('devo attivare '+d.name);
 		var r2 = $.Deferred();
 		var data = JSON.stringify({ device_ids: [d.id] });
 		var url = "https://api.spotify.com/v1/me/player";

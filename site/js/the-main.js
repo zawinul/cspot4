@@ -33,29 +33,27 @@ function theMain() {
 			// l'update da DB è veloce e lo facciamo subito
 			await updateAssetFromDB(spotlib.profile.id);
 
-			// l'update da cloud è lento e lo facciamo dopo 3 secondi
-			setTimeout(function(){
-				updateAssetFromCloudAndDB(me.id);
-			}, 3000);
+			// l'update da cloud è lento e lo faremo dopo tot secondi, poi faremo l'update da spotify
+			setTimeout(async function(){
+				await updateAssetFromCloudAndDB(me.id);
+				updateSong();
+				await updateAssetFromSpotify();
+				updateSong();
+				$('.button.b-delete, .button.b-add, .button.b-random').removeClass('disabled');
+			}, 1500);
 
-			await initializePage();
 
-			//	spotStatus.addListener(onStatus);
 			asset.on('play-status', onStatus);
-			setTimeout(function(){
-				msg('upd from spotify').css({backgroundColor:'white'});
-				console.log('calling updateAssetFromSpotify');
-				updateAssetFromSpotify();
-			}, 5000, "upd spotify");
-
-
 			asset.on('track-changed', updateSong);
 			asset.on('track-changed', function() {
 				console.log('track changed',asset.getCurItem());
 			});
-			asset.refreshStatus();
+
+			await initializePage();
+			await asset.refreshStatus();
 			updateSong();
-			msg('version "'+CSPOT4_VERSION+'"').css({color:'#004400', backgroundColor:'#ffffff', fontSize:20});
+
+			msg('version "'+CSPOT4_VERSION+'"').css({color:'#004400', backgroundColor:'#ffffff'});
 		}catch(e) {
 			debugger;
 			console.log({initError: e});
@@ -83,19 +81,20 @@ function theMain() {
 		$(".titolo .testo", div).attr('text', song.name);
 		$(".artist .testo", div).attr('text',song.artists[0].name);
 		$(".album .testo", div).attr('text', song.album.name);
-		document.title='CSPOT4 '+song.artists[0].name;
+		//document.title='CSPOT4 '+song.artists[0].name;
 		$('body').css({ backgroundImage: 'url("' + song.album.images[0].url + '")' });
-		var pt = asset.getPlaylistsTracks();
+		var p = asset.getPlaylists() || [];
+		var pt = asset.getPlaylistsTracks() || {};
 		var plNames = [];
-		for(var plid in pt) {
-			for(var tr of pt[plid]) {
-				if (tr.id==song.id) {
-					plNames.push(asset.getPlaylists()[plid].name);
-					break;
-				}
-			}
+		for(var pl of p) {
+			let id = pl.id, tracks = pt[pl.id];
+			if(!tracks)
+				continue;
+			let present = tracks.tracks.find(x=>x.id==song.id);
+			if (present)
+				plNames.push(pl.name);
 		}
-		console.log({plNames});
+		//console.log({plNames});
 		if (plNames && plNames.length >= 1) {
 			$(".playlist .testo", div).attr('text',plNames.join(', '));
 		}
@@ -110,7 +109,7 @@ function theMain() {
 		for(plid of arr) {
 			if (!pt[plid])
 				continue;
-			for(tr of pt[plid])	{
+			for(tr of pt[plid].tracks)	{
 				if (tr.uri.indexOf('local')>=0)
 					continue;
 				selectedTracks.push(tr);
@@ -119,9 +118,9 @@ function theMain() {
 		}
 	}
 
-	var lastPlayRandomAndSilence = 0;
-	async function playRandomAndSilence(n) {
-		if (now()-lastPlayRandomAndSilence < 5000)
+	var lastPlayRandom = 0;
+	async function playRandom(n) {
+		if (now()-lastPlayRandom < 5000)
 			return;
 		
 		getSelectedTracks();
@@ -141,12 +140,12 @@ function theMain() {
 			scaletta.push(tr.uri);
 		}
 
-		lastPlayRandomAndSilence = now();
+		lastPlayRandom = now();
 		asset.setScaletta(scaletta);
 		await spotlib.setShuffle(false);
 		await spotlib.playUri(uris, null, 0).then(asset.refreshStatus);
 		pwait(500).then(asset.refreshStatus);
-		lastPlayRandomAndSilence = now();
+		lastPlayRandom = now();
 	}
 
 	function initializePage() {
@@ -176,15 +175,12 @@ function theMain() {
 				$('.b-forward').click(commands.forward);
 
 				$('.b-delete').click(commands.deleteThisSong);
-				$('.b-add').click(commands.addThisSong);
+				$('.b-add').click(x=>commands.addThisSong());
 				$('.b-pause').click(commands.pause);
 				$('.b-resume').click(commands.resume);
 				$('.b-album').click(commands.album);
 				$('.b-random').click(commands.random);
 				//$('.b-p100').click(commands.doP100);
-				$('.b-loop').click(loopSong);
-				$('.b-thumb-up').hide();
-				$('.b-thumb-down').hide();
 				$('.play-progress', div).click(commands.playProgressClick);
 				onResize();
 				$(window).resize(onResize);
@@ -279,7 +275,7 @@ function theMain() {
 		}
 
 		async function random() {
-			let { arr, ok} = await choosePlaylists();
+			let { arr, ok} = await choosePlaylists('select from playlist', asset.getPlaylists());
 			if (!ok)
 				return;
 			if (arr.length==0) {
@@ -287,7 +283,7 @@ function theMain() {
 				return;
 			}
 			asset.setSelectedPlayLists(arr);
-			await playRandomAndSilence(100);
+			await playRandom(100);
 		}
 
 
@@ -298,48 +294,72 @@ function theMain() {
 		}
 
 		async function deleteThisSong() {
-			var track = asset.getCurItem();
-			spotlib.playNext().then(asset.refreshStatus);
-			var ret = await deleteTrack(track.id);
-			if (!ret.ok)
-				return;
+			var trackToBeRemoved = asset.getCurItem();
+			//spotlib.playNext().then(asset.refreshStatus);
+			debugger;
+			let playlists = asset.getPlaylists();
+			let pltracks = asset.getPlaylistsTracks();
+			let filtered = playlists.filter(function(playlist) {
+				if (playlist.owner.id!=spotlib.profile.id)
+					return false;
+				let pt = pltracks[playlist.id];
+				if (!pt)
+					return false;
+				let t = pt.tracks.find(x=>x.id==trackToBeRemoved.id);
+				return !!t;
+			});
 
-			for(var pl of ret.arr) {
-				if (pl=='blacklist') {
+			if (filtered.length==0) {
+				let ok = confirm('nessuna playlist trovata, vuoi inserire in blacklist?');
+				if (ok) {
 					var p = asset.getBlacklist();
-					if (!p.includes(track.id)) { 
-						p.push(track.id);
+					if (!p.includes(trackToBeRemoved.id)) { 
+						p.push(trackToBeRemoved.id);
 						asset.setBlacklist(p);
 						msg('inserted in blacklist');
 					}
-					else  {
-						msg('allready present in blacklist');
-					} 
 				}
-				else {
-					try {
-						await spotlib.deleteFromPlaylist(pl, track.uri);
-						msg('removed from '+asset.getPlaylists()[pl].name);
-					}catch(e)  {
-						msg(e);
-					}
-				}
+				return;
+			};
+			filtered.forEach(x=>x.selected=true);
+			let { arr, ok } = await choosePlaylists('delete from playlist',filtered);
+			if (!ok)
+				return;
+
+			commands.gotoNext();
+			for(let plid of arr) {
+				let pl = playlists.find(x=>x.id==plid);
+				await spotlib.deleteFromPlaylist(plid, trackToBeRemoved.uri);
+				msg('removed from '+pl.name);
+				let tracks = pltracks[plid].tracks;
+				let index = tracks.findIndex(x=>x.id==trackToBeRemoved.id);
+				tracks.splice(index,1);
+				asset.setPlaylistsTracks(pltracks);
 			}
 		}
 
-		function addThisSong() {
-			if (addThisSong.pl)
-				return f(addThisSong.pl);
+		async function addThisSong() {
+			let item = clone(asset.getCurItem());
+			let playlists = clone(asset.getPlaylists());
+			playlists = playlists.filter(x => x.owner.id==spotlib.profile.id);
 
-			let plid = _.values(asset.getPlaylists()).filter(x => x.name == '__/A\\__')[0].id;
-			spotlib.getStatus().then(status => {
-				if (!status)
-					return msg('fail');
+			let { arr, ok} = await choosePlaylists('add to playlist', playlists);
+			if (!ok)
+				return;
 
-				var song = status.item;
-				spotlib.addToPlaylist(plid, song.uri).then(() => msg('OK'));
-			});
+			for(let plid of arr) {
+				let pl = playlists.find(x=>x.id==plid);
+				await spotlib.addToPlaylist(pl.id, item.uri).then(() => msg('aggiunta a '+pl.name));
+			}
 
+			// let plid = _.values(asset.getPlaylists()).filter(x => x.name == '__/A\\__')[0].id;
+			// spotlib.getStatus().then(status => {
+			// 	if (!status)
+			// 		return msg('fail');
+
+			// 	var song = status.item;
+			// 	spotlib.addToPlaylist(plid, song.uri).then(() => msg('OK'));
+			// });
 		}
 
 		function playProgressClick(evt) {
@@ -471,50 +491,13 @@ function theMain() {
 		}
 	}
 
-
-	var loopState = 0, loopStart, loopEnd, loopTimeout = -1;;
-
-	function loopSong() {
-		if (loopState==0) {
-			loopStart = now()-songTimeStart;
-			loopState = 1;
-			$('.button.b-loop').attr('data-state', 'b');
-		}
-		else if (loopState==1) {
-			loopEnd = now()-songTimeStart;
-			spotlib.seek(loopStart).then(asset.refreshStatus);
-			loopTimeout = setTimeout(t, loopEnd - loopStart, 'loop');
-			loopState = 2;
-			$('.button.b-loop').attr('data-state', 'c');
-		}
-		else if (loopState==2) {
-			if (loopTimeout>=0)
-				clearTimeout(loopTimeout);
-			loopTimeout = -1;
-			loopState = 0;
-			$('.button.b-loop').attr('data-state', 'a');
-
-		}
-
-		function a() {
-			loopStart = now()-songStart;
-			state = b;
-			$('.b-loop').attr('data-state', 'b');
-		}
-
-		function t() {
-			if (loopState == 2) {
-				spotlib.seek(loopStart).then(asset.refreshStatus);
-				loopTimeout = setTimeout(t, loopEnd - loopStart, 'loop t');
-			}
-			else
-				loopTimeout = -1;
-		}
-	};
-
 	initialize();
 }
 
 
-$(() => main.started.then(theMain));
+// $(function() {
+// 	debugger
+// 	main.started.then(theMain);
+// });
 
+$(theMain)

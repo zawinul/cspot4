@@ -79,8 +79,9 @@ class RotatingLabel extends HTMLElement {
 		console.log('prova');
 		return this.r;
 	}
+
 	attributeChangedCallback(property, oldValue, newValue) {
-		console.log('attributeChangedCallback', property, oldValue, newValue);
+		//console.log('attributeChangedCallback', property, oldValue, newValue);
 		if (oldValue === newValue) return;
 			this[ property ] = newValue;
 		if (property=='text') {

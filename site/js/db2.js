@@ -2,14 +2,14 @@ var db2 = (function () {
 	let p = Promise.withResolvers();
 	var dbReady = p.promise;
 	var db2;
-	var version = 103;
+	var version = 104;
 
 	function init() {
 		window.indexedDB = window.indexedDB || window.mozIndexedDB || window.webkitIndexedDB || window.msIndexedDB;
 		window.IDBTransaction = window.IDBTransaction || window.webkitIDBTransaction || window.msIDBTransaction || { READ_WRITE: "readwrite" }; // This line should only be needed if it is needed to support the object's constants for older browsers
 		window.IDBKeyRange = window.IDBKeyRange || window.webkitIDBKeyRange || window.msIDBKeyRange;
 
-		msg('indexedDB: '+!!window.indexedDB);
+		//msg('indexedDB: '+!!window.indexedDB);
 		var request = window.indexedDB.open("cspot4v2", version);
 		request.onerror = gestioneErrori;
 		request.onsuccess = function (event) {
@@ -22,7 +22,7 @@ var db2 = (function () {
 		};
 
 		request.onupgradeneeded = function (event) {
-			alert('onupgradeneeded '+version);
+			msg('onupgradeneeded '+version);
 			db2 = event.target.result;
 
 			if (!db2.objectStoreNames.contains('global')) {
@@ -33,7 +33,11 @@ var db2 = (function () {
 	}
 
 
-
+	async function clearAll() {
+		let r = await window.indexedDB.databases();
+		for (var i = 0; i < r.length; i++) 
+			await window.indexedDB.deleteDatabase(r[i].name);
+	}
 
 		
 	async function set(profileId, data) {
@@ -100,7 +104,7 @@ var db2 = (function () {
 	return {
 		set,
 		get,
-	
+		clearAll,
 		isReady: dbReady
 	};
 })();

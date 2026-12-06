@@ -3,15 +3,19 @@
 
 	function msg(html, css) {
 		console.log('msg '+html);
-		const time = 5000;
+		const time = 3000;
 		var m = $('<div/>').addClass('msg-item').html(html).css({
 			padding:"2px 3px",
-			margin:2,
+			//margin:2,
 			fontFamily:'arial',
 			fontSize:15,
-			width:'100%',
+			width:'fit-content',
 			border:'1px solid #505050',
-			backgroundColor: "rgba(255,255,220,1)"
+			backgroundColor: "rgba(255,255,220,1)",
+			right:0,
+
+			float:'right',
+			clear:'both'
 		});
 		
 		if (css)
@@ -22,7 +26,7 @@
 		});
 		
 		function chiudi(){
-			m.animate({height:0, padding:0}, 500, null, cancella);
+			m.animate({height:0, padding:0}, 300, null, cancella);
 		}
 		function cancella() {
 			m.remove();
@@ -48,8 +52,9 @@
 					right:5,
 					//backgroundColor: "rgba(128,128,128,.25)",
 					padding:0,
-					overflow:'hidden',
-					maxWidth:400
+					//overflow:'hidden',
+					maxWidth:400,
+					textAlign:'center'
 				});
 			}
 			return container.c;	

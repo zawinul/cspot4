@@ -48,6 +48,7 @@
   width: 100%;
   box-sizing: border-box;
 }
+
 .buttons .button {
   position: relative;
   background-color: rgba(0, 128, 0, 0.2);
@@ -60,12 +61,13 @@
   width: 19px;
   max-width: 19px;
 }
-.buttons .button[data-state="b"] {
-  background-color: rgba(128, 128, 0, 0.85);
+
+
+.buttons .button.disabled {
+	border-color:#777;
+	color:#777;
 }
-.buttons .button[data-state="c"] {
-  background-color: rgba(128, 0, 0, 0.85);
-}
+  
 .play-progress {
   position: absolute;
   left: 0;
@@ -75,9 +77,11 @@
   background-color: rgba(0, 0, 0, 0.5);
   z-index: 999;
 }
+
 .play-progress {
   opacity: 0.7;
 }
+
 .play-progress .barra-meter {
   height: 30px;
   overflow: hidden;
@@ -127,58 +131,6 @@
 .play-progress .barra-b {
   background-color: white;
   color: black;
-}
-.select-playlist-div {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 9999;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(255, 255, 255, 0.97);
-  width: 98%;
-  text-align: center;
-}
-.select-playlist-div .all-none {
-  text-align: right;
-  font-family: arial;
-  font-size: 12px;
-}
-.select-playlist-div .all-none a {
-  margin-right: 12px;
-}
-.select-playlist-div .pl-buttons {
-  overflow: hidden;
-}
-.select-playlist-div .pl-buttons button {
-  padding: 18px;
-  margin: 0 5%;
-  font-size: 20px;
-  width: 35%;
-  float: left;
-}
-.select-playlist-div .pl-container {
-  padding: 24px 24px 48px 24px;
-  width: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-.select-playlist-div .pl-container .item {
-  padding: 3px;
-  float: left;
-  border: 1px solid gray;
-  margin: 2px;
-  font-size: 15px;
-  color: #002000;
-  background-color: rgba(190, 190, 190, 0.7);
-  overflow: hidden;
-  height: 16px;
-}
-.select-playlist-div .pl-container .item.selected {
-  border: 1px solid black;
-  background-color: rgba(255, 255, 230, 0.7);
-  color: #c00000;
-  font-weight: bold;
 }
 .delete-track-div {
   position: absolute;
@@ -246,4 +198,16 @@
 }
 .hidden {
   display: none;
+}
+
+body>.led {
+	position: absolute;
+	z-index: 9999;
+	top: 4px;
+	left: 4px;
+	width: 6px;
+	height: 6px;
+	border-adius: 3px;
+	background-color: red;
+	opacity: 0 ;
 }

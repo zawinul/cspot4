@@ -6,23 +6,24 @@ async function deleteTrack(trid) {
 	});
 
 
-	var playlists = _.values(asset.getPlaylists()).filter(function(pl) {
+	var listOfPlaylists = _.values(asset.getPlaylists());
+	let me = spotlib.profile.id;
+	var playlists = listOfPlaylists.filter(function(pl) {
 		try {
-			if (pl.owner.id!=spotlib.getProfile().id)
+			if (pl.owner.id!=me)
 				return false;
 			var ptracks = asset.getPlaylistsTracks()[pl.id];
 			if (!ptracks)
 				return false;
-			ptracks = ptracks.map(tr=>tr.id);
-			if (ptracks.indexOf(trid)<0)
-				return false;
-			return true;	
+			let index = ptracks.tracks.findIndex(tr=>tr.id==trid);
+			return index>=0;
 		} catch(e) {
 			debugger;
 			console.log(e);
 			return false;
 		}
 	});
+
 	if (playlists.length==0)
 		playlists.push({id: 'blacklist', name:""});
 
