@@ -132,7 +132,7 @@ flowchart LR
     subgraph AWS
         CF["CloudFront<br/>spotify.andrenacci.com"]
         S3SITE[("S3 spotify.andrenacci.com<br/>pubblico")]
-        LAMBDA["Lambda store-s3<br/>Function URL, AuthType NONE<br/>eu-south-1"]
+        LAMBDA["Lambda store-s3 v2<br/>Function URL, token Spotify<br/>eu-south-1"]
         S3DATA[("S3 spotify-user-data<br/>privato")]
     end
 
@@ -306,25 +306,39 @@ Uguale al precedente ma **senza `playlistsTracks`** e senza `id`. Oggi pesa 23�
 | `cspot4TokenExpire` | Scadenza dell'access token, in epoch ms. |
 | `currDeviceId` | Ultimo dispositivo usato. |
 
-## 7. Backend: Lambda `store-s3`
+## 7. Backend: Lambda `store-s3` (v2, dal 06/12/2026)
 
-Codice: `lambda/index.js` (handler) e `lambda/store-s3.js` (accesso a S3 con `aws-sdk` v2). Esposta con **Function URL** in eu-south-1, senza autenticazione, CORS `*`.
+Codice: `lambda/index.mjs`, un solo file senza dipendenze (runtime `nodejs22.x`, `@aws-sdk/client-s3` v3 incluso nel runtime). Esposta con **Function URL** in eu-south-1. La URL non ha autenticazione AWS (`AuthType NONE`): l'autenticazione la fa la Lambda con il token Spotify.
 
-### 7.1 Contratto attuale
+### 7.1 Contratto
 
-| Metodo | Path | Effetto | Risposta |
-|---|---|---|---|
-| `GET` | `/<bucket>/<key>` | `s3.getObject(bucket, key)` | Il contenuto dell'oggetto (stringa JSON). Se l'oggetto non c'è: **un oggetto di debug che contiene l'intero `event`**, compresi header e IP del chiamante. |
-| `POST`/`PUT` | `/<bucket>/<key>` con body | `s3.putObject(bucket, key, body)` | Oggetto di debug con l'intero `event` (compreso il body appena scritto) e l'esito. |
-| altro | | Nessuna azione | Oggetto di debug. |
+| Metodo | Path | Header | Effetto | Risposta |
+|---|---|---|---|---|
+| `GET` | `/me/data` | `Authorization: Bearer <access token Spotify>` | Legge `s3://spotify-user-data/<id Spotify>` | 200 con il JSON salvato; 404 se non c'è |
+| `PUT` | `/me/data` | idem, `Content-Type: application/json` | Valida (oggetto JSON, max 1 MB) e salva | 204 |
+| altro | | | | 404 (path) o 405 (metodo) |
 
-**Bucket e chiave arrivano dall'URL**: il client sceglie in quale bucket scrivere (limitato solo dai permessi del ruolo) e quale chiave, quindi di quale utente.
+Errori: 401 token mancante o non valido, 400 JSON non valido, 413 troppo grande, 502 Spotify non risponde, 500 errore interno. Le risposte non contengono mai dati di debug; nei log va solo il messaggio d'errore, mai header, token o body.
 
-### 7.2 Note tecniche
+- **Chi è l'utente lo decide la Lambda**: chiama `GET https://api.spotify.com/v1/me` con il token ricevuto e usa l'`id` restituito come chiave. L'associazione hash(token) → id resta in memoria 5 minuti.
+- **Bucket fisso** nella variabile d'ambiente `BUCKET=spotify-user-data`.
+- **CORS** (configurato sulla Function URL, che gestisce anche il preflight): origini `https://spotify.andrenacci.com` e `http://127.0.0.1:8080`, metodi `GET` e `PUT`, header `authorization` e `content-type`.
+- **Ruolo** `store-s3-role-47kf2ftq`: policy inline `lambda-store-s3` con `s3:GetObject`/`s3:PutObject` su `spotify-user-data/*` e `s3:ListBucket` sul bucket (serve a S3 per rispondere "non esiste" invece di "accesso negato"), più la policy standard dei log.
+- **Concorrenza riservata**: 5. Timeout 10 s, memoria 128 MB.
+- **Bucket `spotify-user-data`**: privato, **versioning attivo**, le versioni vecchie e gli oggetti cancellati spariscono dopo 30 giorni.
 
-- Runtime `nodejs16.x` (deprecato). `aws-sdk` v2 **non è incluso** nei runtime Node 18 e successivi: per aggiornare il runtime bisogna passare a `@aws-sdk/client-s3` (v3), oppure includere v2 nel pacchetto.
-- Gli errori S3 diventano risposte HTTP 200 con un messaggio nel corpo: il client non distingue un errore da un oggetto vuoto.
-- Non c'è limite alla dimensione del body né validazione del JSON.
+### 7.2 Deploy
+
+A mano, con il profilo `paolo-admin` (il profilo `paolo-operator` non ha i permessi Lambda necessari):
+
+```
+zip con il solo index.mjs
+aws lambda update-function-code --function-name store-s3 --zip-file fileb://store-s3-v2.zip --region eu-south-1 --profile paolo-admin
+```
+
+### 7.3 Storia
+
+Fino al 06/12/2026 la Lambda (Node 16, `aws-sdk` v2) prendeva bucket e chiave dall'URL (`/<bucket>/<id>`), senza autenticazione e con CORS `*`, e rispondeva con l'intero `event` come oggetto di debug. Il ruolo aveva `s3:*` sul bucket e alcune azioni a livello di account, tra cui `s3:PutAccountPublicAccessBlock`. Il passaggio alla v2 non ha richiesto migrazione dei dati: le chiavi sono sempre gli id Spotify. L'oggetto `87hfgkglfymd35y9spwid0rph` (2024, non più usato) è stato cancellato.
 
 ## 8. Infrastruttura e deploy
 
@@ -357,12 +371,14 @@ Questa sezione completa l'handoff con quanto emerso dalla lettura del codice. Or
 
 Vedi handoff § 3.1. Il 06/12/2026 il flusso è stato sostituito con **Authorization Code + PKCE** (§ 5.2) e il secret è stato tolto dal codice. Pubblicato lo stesso giorno; poi il secret è stato **ruotato** nella dashboard Spotify, quindi il valore rimasto nella storia git non è più valido.
 
-### S-3. Lambda senza autenticazione, bucket scelto dal client (ALTO, noto)
+### S-3. Lambda senza autenticazione, bucket scelto dal client (ALTO, noto; **risolto 06/12/2026**)
 
 Vedi handoff § 3.3. In più, dalla lettura del codice:
 
 - le risposte di debug **restituiscono l'intero `event`** al chiamante (header, IP, body);
 - la chiave è l'id profilo Spotify, che è pubblico: chiunque conosca l'id di un utente può leggere e sovrascrivere i suoi dati.
+
+**Risolto il 06/12/2026** con la Lambda v2 (§ 7): l'utente viene ricavato dal token Spotify, bucket fisso, nessun dato di debug, CORS limitato al dominio dell'app, ruolo ridotto al minimo, concorrenza massima 5, versioning sul bucket.
 
 ### S-4. File di sviluppo pubblicati (ALTO, noto)
 
@@ -422,7 +438,7 @@ jQuery 3.1.1 (XSS noti prima della 3.5), moment 2.20.1 (ReDoS), kit Font Awesome
 | D-10 | ~~`spotlib.js:528-573`~~ **Risolto 06/12/2026 (PKCE)**. | Nessuna protezione dalle chiamate concorrenti a `getToken`: con il token scaduto, più chiamate fanno più refresh in parallelo e, senza refresh token, aprono più popup. Il popup, aperto fuori da un clic, può essere bloccato dal browser. | Login instabile; refresh duplicati. |
 | D-11 | ~~`spotlib.js:625-647`~~ **Risolto 06/12/2026 (PKCE)**. | Se il refresh fallisce (token revocato), la risposta non viene gestita e il refresh token non valido resta in `localStorage`. | A ogni avvio si riprova un refresh destinato a fallire. |
 | D-12 | `choose-playlist.js` | La selezione precedente non viene proposta (`selectedPlaylists` letto ma non usato). | Bisogna riselezionare le playlist ogni volta. |
-| D-13 | `lambda/index.js` | Oggetto mancante → risposta di debug invece di 404. | Il client riceve un oggetto estraneo come "dati utente". |
+| D-13 | ~~`lambda/index.js`~~ **Risolto 06/12/2026 (Lambda v2)**. | Oggetto mancante → risposta di debug invece di 404. | Il client riceve un oggetto estraneo come "dati utente". |
 
 ### 10.2 Debito tecnico
 

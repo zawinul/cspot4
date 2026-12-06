@@ -15,7 +15,7 @@ CSPOT4: web app (HTML + JS + jQuery, nessuna build) che fa da telecomando di Spo
 - `auth/`: popup OAuth Spotify.
 - `site/js/`: moduli. Centrali: `spotlib.js` (API Spotify + token), `asset.js` (store + persistenza), `the-main.js` (controller e comandi), `cloud.js` (client Lambda), `db2.js` (IndexedDB).
 - `site/*.html`: frammenti caricati con `$.get`.
-- `lambda/`: Lambda `store-s3` (Node, `aws-sdk` v2), deployata a mano.
+- `lambda/index.mjs`: Lambda `store-s3` v2 (Node 22, nessuna dipendenza), `GET`/`PUT /me/data` con token Spotify; deploy a mano con `paolo-admin` (vedi specifica § 7).
 
 ## Sviluppo locale
 
