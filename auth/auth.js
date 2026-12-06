@@ -18,6 +18,9 @@ const SCOPES = [
 
 const PKCE_KEY = 'cspot4_pkce';
 
+// avvio senza onload="..." nell'HTML: la CSP non permette script inline
+window.addEventListener('load', init);
+
 function init() {
 	const job = new URLSearchParams(location.search).has('__START__') ? start() : receive();
 	job.catch(fail);

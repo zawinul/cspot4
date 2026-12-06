@@ -2,6 +2,10 @@
 <html lang="en" >
 <head>
 	<meta charset="utf-8">
+	<!-- Content-Security-Policy: da dove la pagina puo' caricare script, stili, immagini e a chi puo' fare richieste.
+	     Se aggiungi una risorsa esterna, va aggiunta qui (e agli script da CDN serve integrity). -->
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src 'self' https://cdnjs.cloudflare.com; img-src 'self' data: https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data:; connect-src 'self' https://api.spotify.com https://accounts.spotify.com https://ztodw5a5y6h7ykuermuznv3jtu0cadum.lambda-url.eu-south-1.on.aws; object-src 'none'; base-uri 'self'; form-action 'none'">
+	<meta name="referrer" content="strict-origin-when-cross-origin">
 	<meta name="viewport" content="
               user-scalable=no, 
               initial-scale=1, 
@@ -13,14 +17,13 @@
 	<link rel="stylesheet" type="text/css" href="site/css/index.css">
 	<link rel="stylesheet" type="text/css" href="site/css/main.css">
 	<script type="text/javascript" src="site/js/libs/jquery-3.1.1.js"></script>
-	<!-- <script type="text/javascript" src="https://code.jquery.com/jquery-3.2.1.min.js" crossorigin="anonymous"></script> -->
 
 	<script type="text/javascript" src="site/js/msg.js"></script>
 	
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js"></script>
-	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/locale/it.js"></script>
+	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/moment.min.js" integrity="sha384-kOzY9L5wBXCCeXrHKAMsNCiXCP+c9gu/TfMTC+vTjH542f0KEPZdw69IG2d4khx/" crossorigin="anonymous"></script>
+	<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.20.1/locale/it.js" integrity="sha384-oEgj2QFLX8a60v6MQug9LM5bcx9WFkqrAeohi++6D/Rkua1+kHnuiz7ZVO1r4OSh" crossorigin="anonymous"></script>
 
- 	<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/underscore@1.13.7/underscore-umd-min.js"></script> 
+ 	<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/underscore@1.13.7/underscore-umd-min.js" integrity="sha384-pSOYJz6tr3k8mV502/FWpqSv7+V4JzjQc8uhWMOZE1SoCFLcJCSfxMFOE6hEd/hT" crossorigin="anonymous"></script> 
 
 
 	 <script type="text/javascript" src="site/js/version.js"></script>
@@ -44,10 +47,7 @@
 	<script type="text/javascript" src="site/js/asset.js"></script>
 
 
-	<script src="https://use.fontawesome.com/fd62294525.js"></script>
-	<!--
-	<script src="site/js/aws.js"></script>
-	-->
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha384-wvfXpqpZZVQGK6TAh5PVlGOfQNHSoD2xbE+QkPxCAFlNEevoEH3Sl0sibVcOQVnN" crossorigin="anonymous">
 	<title>CSPOT4</title>
 </head>
 

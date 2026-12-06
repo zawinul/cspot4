@@ -416,6 +416,13 @@ Vedi handoff § 3.8. È accettabile solo insieme a S-5 risolto e a una CSP. Spot
 
 jQuery 3.1.1 (XSS noti prima della 3.5), moment 2.20.1 (ReDoS), kit Font Awesome del 2017 caricato come script da un dominio terzo. Nessuno script esterno ha `integrity`.
 
+**06/12/2026, in parte risolto:**
+- tutti gli script e i CSS da CDN hanno `integrity` (SHA-384) e `crossorigin`;
+- il kit Font Awesome è stato sostituito con il CSS statico di Font Awesome 4.7 da cdnjs;
+- **Content-Security-Policy** come `<meta>` in `index.html` (script solo dal sito e dai due CDN; richieste solo verso Spotify e la Lambda; immagini dal sito e da Spotify) e, più restrittiva, in `auth/index.html`. Il gestore `onload="init()"` del popup è stato tolto, perché la CSP blocca gli script inline.
+
+Restano: aggiornare jQuery e moment; spostare la CSP in un header di CloudFront (il `<meta>` non supporta `frame-ancestors`); gli stili inline richiedono ancora `'unsafe-inline'` in `style-src`.
+
 ### S-10. Codice di debug in produzione (BASSO)
 
 `debugger;` in `auth/auth.js:16`, `the-main.js:58,299`, `delete-track.js:21`. I log in console riportano URL e dati delle chiamate, e `auth.js` stampa in console l'intera risposta del token.

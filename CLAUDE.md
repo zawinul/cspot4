@@ -30,7 +30,7 @@ Non ci sono test né linter: verifica le modifiche nel browser (console + rete).
 - Comandi AWS in sola lettura: profilo CLI `paolo-operator` (progetto, usato anche dai `.bat`) o `paolo-admin` (gestione account); il vecchio profilo `paolo` non esiste più, sempre esplicito con `--profile`.
 - JSON passati alla AWS CLI con `file://`: solo caratteri ASCII.
 - Dati esterni (nomi di brani, playlist, artisti) nel DOM solo con `.text()`/`textContent`, mai con `.html()` o concatenazione in stringhe HTML.
-- Nessun nuovo script da CDN senza `integrity` (SRI).
+- Nessun nuovo script da CDN senza `integrity` (SRI). Le pagine hanno una Content-Security-Policy nel `<meta>` di `index.html` e `auth/index.html`: una nuova risorsa esterna (script, CSS, immagini, API) va aggiunta lì, e niente script inline (`onclick=`, `<script>` con codice).
 
 ## Git
 
