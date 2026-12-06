@@ -353,9 +353,9 @@ Questa sezione completa l'handoff con quanto emerso dalla lettura del codice. Or
   2. per prudenza revocarlo da GitHub → Settings → Developer settings → Personal access tokens.
 - **Da verificare:** se il repository GitHub è pubblico, anche il client secret Spotify è pubblico da anni (è in tutta la storia).
 
-### S-2. Client secret Spotify nel client (CRITICO, noto; codice corretto, rotazione da fare)
+### S-2. Client secret Spotify nel client (CRITICO, noto; **risolto 06/12/2026**)
 
-Vedi handoff § 3.1. Il 06/12/2026 il flusso è stato sostituito con **Authorization Code + PKCE** (§ 5.2) e il secret è stato tolto dal codice. Restano: deploy e poi **rotazione del secret** nella dashboard Spotify (il valore vecchio è nella storia git).
+Vedi handoff § 3.1. Il 06/12/2026 il flusso è stato sostituito con **Authorization Code + PKCE** (§ 5.2) e il secret è stato tolto dal codice. Pubblicato lo stesso giorno; poi il secret è stato **ruotato** nella dashboard Spotify, quindi il valore rimasto nella storia git non è più valido.
 
 ### S-3. Lambda senza autenticazione, bucket scelto dal client (ALTO, noto)
 
