@@ -21,7 +21,7 @@ Le risorse sono state verificate in sola lettura il 05/12/2026. Questo documento
 
 | Componente | Dettaglio |
 |---|---|
-| **Sito** | Bucket S3 `spotify.andrenacci.com` (us-east-1), **pubblico** (GetObject + ListBucket per `*`). Davanti c'è CloudFront `E150W611M1TT5C` (alias `spotify.andrenacci.com`, certificato wildcard ACM `*.andrenacci.com`), che legge dall'endpoint S3 come origine pubblica, senza OAC. Il deploy si fa con `aws-sync.bat` (profilo CLI `paolo`) e `aws-refresh-cache.bat`. |
+| **Sito** | Bucket S3 `spotify.andrenacci.com` (us-east-1), **pubblico** (GetObject + ListBucket per `*`). Davanti c'è CloudFront `E150W611M1TT5C` (alias `spotify.andrenacci.com`, certificato wildcard ACM `*.andrenacci.com`), che legge dall'endpoint S3 come origine pubblica, senza OAC. Il deploy si fa con `aws-sync.bat` (profilo CLI `paolo-operator`, prima `paolo`) e `aws-refresh-cache.bat`. |
 | **Login Spotify** | Lo scambio code→token e il refresh avvengono **nel browser** (`auth/auth.js`, `site/js/spotlib.js`) e usano il **client secret Spotify in chiaro**. I token stanno in `localStorage` (`cspot4Token`, `cspot4RefreshToken`). |
 | **Dati utente** | `site/js/cloud.js` chiama la Lambda **`store-s3`** (eu-south-1) tramite la Function URL `https://ztodw5a5y6h7ykuermuznv3jtu0cadum.lambda-url.eu-south-1.on.aws/<bucket>/<id>`. GET legge, POST scrive. |
 | **Bucket dati** | `spotify-user-data` (eu-south-1), privato (Block Public Access attivo). Ci sono 2 oggetti, uno per profilo Spotify: `zawinul13` (aggiornato il 06/10/2026, 32 KB) e `87hfgkglfymd35y9spwid0rph` (23/09/2024, 47 KB). |
@@ -110,6 +110,6 @@ Le risorse sono state verificate in sola lettura il 05/12/2026. Questo documento
 
 ## 7. Vincoli e note operative
 
-- **Profilo CLI:** nel progetto aws-manage si usa `paolo-admin`; gli script di deploy di cspot4 usano il profilo `paolo`.
+- **Profilo CLI:** nel progetto aws-manage si usa `paolo-admin`; gli script di deploy di cspot4 usano il profilo `paolo-operator` (dal 06/12/2026; il vecchio profilo `paolo` non esiste più).
 - **Account sotto osservazione:** l'account è ancora seguito dopo l'incidente. Su `aws-manage` vale la regola: modifiche a IAM e risorse solo con ok esplicito dell'utente.
 - **Codifica dei file JSON:** i file JSON passati alla AWS CLI con `file://` su Windows devono essere **solo ASCII**, perché la CLI li legge in cp1252.
