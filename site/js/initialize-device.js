@@ -40,16 +40,21 @@ function initializeDevice() {
 			var s = "", deflt = 0;
 			for (var i = 0; i < devices.length; i++) {
 				var d = devices[i];
-				if (d.id == curdev.id)
+				if (curdev && d.id == curdev.id)
 					deflt = i;
 				s += '\n  [' + i + '] - ' + d.name;
 			}
 			var k = prompt("scegli il device\n" + s, '' + deflt);
-			if (!devices[k]) {
-				popup.alert('non capisco la tua scelta');
-				return ko();
+			if (k === null) {
+				// scelta annullata: si parte senza attivare un device
+				ret.reject(new Error('scelta del device annullata'));
 			}
-			ret.resolve(devices[k]);
+			else if (!devices[k]) {
+				popup.alert('non capisco la tua scelta');
+				ret.reject(new Error('scelta del device non valida'));
+			}
+			else
+				ret.resolve(devices[k]);
 		}
 		else {
 			var d = devices[0];

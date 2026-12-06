@@ -368,7 +368,7 @@ Vedi handoff § 3.3. In più, dalla lettura del codice:
 
 Vedi handoff § 3.2. Lo script di deploy va cambiato in modo da pubblicare **solo** `index.html`, `auth/` e `site/` (meglio ancora una cartella `dist/` prodotta da uno script), La `.git/` è stata **cancellata dal bucket il 06/12/2026** (il bucket non ha versioning, quindi la cancellazione è definitiva), con invalidazione CloudFront di `/.git/*`. Lo stesso giorno sono stati tolti `.vscode/`, `.gitignore`, `lambda/` e i `.bat`; dalla bucket policy è stato tolto il `ListBucket` pubblico; `aws-sync.bat` ora pubblica solo `index.html`, `auth/` e `site/` (con `--delete`). Resta da fare: bucket privato con OAC.
 
-### S-5. XSS da nomi di brani e playlist (ALTO, nuovo)
+### S-5. XSS da nomi di brani e playlist (ALTO, nuovo; **corretto 06/12/2026**, CSP da fare)
 
 Testi che arrivano da Spotify finiscono nel DOM **come HTML**:
 
@@ -378,6 +378,8 @@ Testi che arrivano da Spotify finiscono nel DOM **come HTML**:
 I nomi delle playlist sono scelti da chiunque le crei, e l'app elenca anche le playlist seguite di altri utenti. Una playlist pubblica chiamata `<img src=x onerror=...>`, seguita dall'utente, **esegue codice nella pagina**. Quel codice può leggere il refresh token da `localStorage` e mandarlo fuori.
 
 **Cosa fare:** usare `.text()` o `textContent` ovunque compaia un dato esterno; aggiungere una Content-Security-Policy (`script-src 'self'` più i CDN con SRI) come seconda difesa.
+
+**Corretto il 06/12/2026:** `rot-label.js` (anche la copia usata per lo scorrimento) e `msg.js` usano `.text()`. Verificato nel browser con un nome contenente `<img onerror=...>`: viene mostrato come testo e il codice non parte. Le altre chiamate a `.html()` caricano solo frammenti HTML dell'app stessa; `popup.js` usava già `.text()`. Resta da fare la CSP.
 
 ### S-6. `postMessage` senza controllo di origine (MEDIO, nuovo)
 
@@ -415,7 +417,7 @@ jQuery 3.1.1 (XSS noti prima della 3.5), moment 2.20.1 (ReDoS), kit Font Awesome
 | D-5 | `the-main.js:102` | Senza playlist, il testo viene impostato su `.playlist` invece che su `.playlist .testo`. | Resta visibile l'elenco di playlist del brano precedente. |
 | D-6 | RF-40 | La blacklist non è mai usata in `getSelectedTracks`. | I brani in blacklist continuano a uscire nel random. |
 | D-7 | `spotlib.js:148` | `/v1/me/playlists` con `limit=50` senza paginazione. | Le playlist oltre la cinquantesima non vengono viste e vengono **tolte** dai dati salvati. |
-| D-8 | `initialize-device.js:43,50` | Con più dispositivi e nessuno attivo, `curdev.id` dà errore; `ko()` non esiste. | L'avvio si blocca. |
+| D-8 | ~~`initialize-device.js:43,50`~~ **Risolto 06/12/2026**: controllo su `curdev`, scelta annullata o non valida = rinuncia, e in `the-main.js` l'app parte anche senza device. | Con più dispositivi e nessuno attivo, `curdev.id` dà errore; `ko()` non esiste. | L'avvio si blocca. |
 | D-9 | `the-main.js:415` | `status.device.name` letto prima di controllare che `device` esista. | Eccezione nel listener di stato. |
 | D-10 | ~~`spotlib.js:528-573`~~ **Risolto 06/12/2026 (PKCE)**. | Nessuna protezione dalle chiamate concorrenti a `getToken`: con il token scaduto, più chiamate fanno più refresh in parallelo e, senza refresh token, aprono più popup. Il popup, aperto fuori da un clic, può essere bloccato dal browser. | Login instabile; refresh duplicati. |
 | D-11 | ~~`spotlib.js:625-647`~~ **Risolto 06/12/2026 (PKCE)**. | Se il refresh fallisce (token revocato), la risposta non viene gestita e il refresh token non valido resta in `localStorage`. | A ogni avvio si riprova un refresh destinato a fallire. |

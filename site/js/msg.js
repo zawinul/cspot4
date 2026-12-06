@@ -1,10 +1,11 @@
 (function(){
 	var start = $.Deferred();
 
-	function msg(html, css) {
-		console.log('msg '+html);
+	// Il messaggio e' sempre testo semplice (spesso contiene nomi di playlist o brani).
+	function msg(text, css) {
+		console.log('msg '+text);
 		const time = 3000;
-		var m = $('<div/>').addClass('msg-item').html(html).css({
+		var m = $('<div/>').addClass('msg-item').text(text).css({
 			padding:"2px 3px",
 			//margin:2,
 			fontFamily:'arial',

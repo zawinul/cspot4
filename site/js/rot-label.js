@@ -48,7 +48,7 @@ class RotatingLabel extends HTMLElement {
 		let w = sub.width();
 		let w2 = w+50;
 		let sub2 = $('<div class="sub"/>').appendTo(this.c);
-		sub2.html(sub.html());
+		sub2.text(sub.text());
 		let x = 0;
 		this.scrollInterval = setInterval(() => {
 			sub.css('left', -x);
@@ -64,7 +64,8 @@ class RotatingLabel extends HTMLElement {
 	setText(txt) {
 		let r = this.shadowRoot;
 		let c = this.c = $('#container', r).empty();
-		let sub = this.sub = $('<div class="sub">' + txt + '</div>').appendTo(c);
+		// txt arriva da Spotify (titoli, artisti, playlist): solo come testo, mai come HTML
+		let sub = this.sub = $('<div class="sub"/>').text(txt == null ? '' : txt).appendTo(c);
 		c.css('height', sub.height());
 		if (sub.width() > c.width()) {
 			sub.on('click', (event)=> { event.stopPropagation(); this.scroll(); });

@@ -16,9 +16,15 @@ function theMain() {
 	async function initialize() {
 		try {
 			$('.app').hide(1);
-			let p1 = spotlib.init().then(initializeDevice).then(function(device) {
+			let p1 = spotlib.init().then(() => initializeDevice().then(function(device) {
 				msg('device=' + device.name);
-			});
+			}, function(e) {
+				// nessun device scelto o disponibile: l'app parte lo stesso;
+				// il device si puo' attivare da Spotify e lo stato si aggiorna da solo
+				// (un errore di spotlib.init, cioe' del login, invece blocca l'avvio)
+				console.warn('nessun device attivato', e);
+				msg('nessun device attivo');
+			}));
 			await Promise.all([p1, db2.isReady]);
 
 			me = spotlib.profile;
