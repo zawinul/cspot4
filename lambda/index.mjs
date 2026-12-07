@@ -6,7 +6,7 @@
 // L'utente NON lo sceglie il client: la Lambda chiede a Spotify (GET /v1/me) a chi appartiene
 // il token e usa il suo id come chiave dell'oggetto S3. Bucket fisso (variabile BUCKET).
 // CORS e preflight OPTIONS li gestisce la configurazione della Function URL.
-// Runtime Node.js 22: @aws-sdk/client-s3 (v3) e' gia' incluso, non servono dipendenze.
+// Runtime Node.js 24: @aws-sdk/client-s3 (v3) e' gia' incluso, non servono dipendenze.
 
 import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import { createHash } from 'node:crypto';

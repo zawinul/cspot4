@@ -6,8 +6,8 @@ Istruzioni per Claude Code su questo repository. Rispondi e scrivi la documentaz
 
 CSPOT4: web app (HTML + JS + jQuery, nessuna build) che fa da telecomando di Spotify Connect tramite la Spotify Web API, con una Lambda AWS (`lambda/`) che salva i dati utente su S3.
 
-- Specifica e architettura: `docs/SPECIFICA-ARCHITETTURA.md` (leggilo prima di modifiche non banali).
-- Stato della sicurezza e risorse AWS: `HANDOFF-cspot4-sicurezza.md`.
+- Specifica e architettura **attuali** (risorse AWS, sicurezza, difetti noti): `docs/SPECIFICA-ARCHITETTURA.md`. Leggilo prima di modifiche non banali e tienilo aggiornato: descrive solo lo stato corrente.
+- Storia degli interventi: `docs/STORIA.md` (aggiungi lì una voce quando chiudi un intervento). Incidente AWS di partenza: `HANDOFF-cspot4-sicurezza.md` (documento storico).
 
 ## Struttura
 
@@ -15,11 +15,11 @@ CSPOT4: web app (HTML + JS + jQuery, nessuna build) che fa da telecomando di Spo
 - `auth/`: popup OAuth Spotify.
 - `site/js/`: moduli. Centrali: `spotlib.js` (API Spotify + token), `asset.js` (store + persistenza), `the-main.js` (controller e comandi), `cloud.js` (client Lambda), `db2.js` (IndexedDB).
 - `site/*.html`: frammenti caricati con `$.get`.
-- `lambda/index.mjs`: Lambda `store-s3` v2 (Node 22, nessuna dipendenza), `GET`/`PUT /me/data` con token Spotify; deploy a mano con `paolo-admin` (vedi specifica § 7).
+- `lambda/index.mjs`: Lambda `store-s3` v2 (Node 24, nessuna dipendenza), `GET`/`PUT /me/data` con token Spotify; deploy a mano con `paolo-admin` (vedi specifica § 7).
 
 ## Sviluppo locale
 
-Non c'è un `package.json`. Serve un server statico dalla radice, per esempio `npx http-server -p 8080 -c-1` oppure `python -m http.server 8080`, perché i frammenti HTML sono caricati via XHR. Il login funziona solo se l'URL di redirect (`.../auth/index.html`) è registrato nella dashboard dell'app Spotify.
+Non c'è un `package.json`. Serve un server statico dalla radice, perché i frammenti HTML sono caricati via XHR: `npx http-server -a 127.0.0.1 -p 8080 -c-1`, aperto su `http://127.0.0.1:8080/` (non `localhost`: è il redirect URI registrato su Spotify e l'origine ammessa dal CORS della Lambda). Da locale l'app usa i dati cloud reali.
 
 Non ci sono test né linter: verifica le modifiche nel browser (console + rete).
 
