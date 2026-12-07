@@ -1,4 +1,4 @@
-# uCSPOT4: specifica e architettura
+# CSPOT4: specifica e architettura
 
 *Descrive il sistema **com'è oggi** (aggiornato al 06/12/2026, branch `multiuser`). La storia degli interventi è in `STORIA.md`; l'incidente di sicurezza AWS che ha avviato la ripresa del progetto è in `../HANDOFF-cspot4-sicurezza.md`. Il documento non contiene segreti.*
 
